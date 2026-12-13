@@ -22,15 +22,45 @@ ThemeData arveTheme() {
   final base = ThemeData(brightness: Brightness.dark, useMaterial3: true);
   return base.copyWith(
     scaffoldBackgroundColor: C.bg,
-    colorScheme: const ColorScheme.dark(primary: C.accent, secondary: C.accent2, surface: C.surface, error: C.bad),
-    appBarTheme: const AppBarTheme(backgroundColor: C.bg, elevation: 0, centerTitle: false,
-        titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: C.text)),
-    cardTheme: CardThemeData(color: C.surface, elevation: 0, margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.border))),
-    inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: C.elevated,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-        hintStyle: const TextStyle(color: C.muted)),
-    navigationBarTheme: const NavigationBarThemeData(backgroundColor: C.surface, indicatorColor: Color(0x333B82F6), height: 68),
+    colorScheme: const ColorScheme.dark(
+      primary: C.accent,
+      secondary: C.accent2,
+      surface: C.surface,
+      error: C.bad,
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: C.bg,
+      elevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w600,
+        color: C.text,
+      ),
+    ),
+    cardTheme: CardThemeData(
+      color: C.surface,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: C.border),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: C.elevated,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      hintStyle: const TextStyle(color: C.muted),
+    ),
+    navigationBarTheme: const NavigationBarThemeData(
+      backgroundColor: C.surface,
+      indicatorColor: Color(0x333B82F6),
+      height: 68,
+    ),
     dividerColor: C.border,
     textTheme: base.textTheme.apply(bodyColor: C.text, displayColor: C.text),
   );
@@ -54,17 +84,25 @@ String fmtNum(dynamic n) {
 }
 
 const statusLabel = {
-  'pending': 'Menunggu', 'planning': 'Merencanakan', 'running': 'Berjalan', 'review': 'Ditinjau',
-  'completed': 'Selesai', 'approval_required': 'Butuh izin', 'failed': 'Gagal', 'cancelled': 'Dibatalkan',
-  'approved': 'Disetujui', 'rejected': 'Ditolak', 'expired': 'Kedaluwarsa',
+  'pending': 'Menunggu',
+  'planning': 'Merencanakan',
+  'running': 'Berjalan',
+  'review': 'Ditinjau',
+  'completed': 'Selesai',
+  'approval_required': 'Butuh izin',
+  'failed': 'Gagal',
+  'cancelled': 'Dibatalkan',
+  'approved': 'Disetujui',
+  'rejected': 'Ditolak',
+  'expired': 'Kedaluwarsa',
 };
 
 Color statusColor(String? s) => switch (s) {
-      'completed' || 'approved' => C.ok,
-      'failed' || 'rejected' || 'cancelled' => C.bad,
-      'running' || 'planning' => C.accent,
-      _ => C.warn,
-    };
+  'completed' || 'approved' => C.ok,
+  'failed' || 'rejected' || 'cancelled' => C.bad,
+  'running' || 'planning' => C.accent,
+  _ => C.warn,
+};
 
 class Pill extends StatelessWidget {
   final String text;
@@ -72,17 +110,24 @@ class Pill extends StatelessWidget {
   const Pill(this.text, this.color, {super.key});
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: .15), borderRadius: BorderRadius.circular(99)),
-        child: Text(text, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .15),
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
+    ),
+  );
 }
 
 class StatusPill extends StatelessWidget {
   final String? status;
   const StatusPill(this.status, {super.key});
   @override
-  Widget build(BuildContext context) => Pill(statusLabel[status] ?? status ?? '-', statusColor(status));
+  Widget build(BuildContext context) =>
+      Pill(statusLabel[status] ?? status ?? '-', statusColor(status));
 }
 
 class GradientButton extends StatelessWidget {
@@ -92,25 +137,41 @@ class GradientButton extends StatelessWidget {
   const GradientButton(this.label, {super.key, this.icon, this.onPressed});
   @override
   Widget build(BuildContext context) => Opacity(
-        opacity: onPressed == null ? .5 : 1,
-        child: Material(
-          color: Colors.transparent,
-          child: Ink(
-            decoration: BoxDecoration(gradient: C.gradient, borderRadius: BorderRadius.circular(14)),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: onPressed,
-              child: SizedBox(
-                height: 50,
-                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  if (icon != null) ...[Icon(icon, color: Colors.white, size: 20), const SizedBox(width: 8)],
-                  Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
-                ]),
-              ),
+    opacity: onPressed == null ? .5 : 1,
+    child: Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: C.gradient,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onPressed,
+          child: SizedBox(
+            height: 50,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, color: Colors.white, size: 20),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Keadaan layar: loading, kosong, error (offline / izin ditolak / lainnya), selalu dengan tombol coba lagi.
@@ -119,38 +180,74 @@ class StateView extends StatelessWidget {
   final String title;
   final String? detail;
   final VoidCallback? onRetry;
-  const StateView({super.key, required this.icon, required this.title, this.detail, this.onRetry});
+  const StateView({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.detail,
+    this.onRetry,
+  });
 
   factory StateView.error(Object e, VoidCallback retry) {
     final a = e is ApiError ? e : ApiError(-1, e.toString());
     if (a.offline) {
-      return StateView(icon: Icons.wifi_off_rounded, title: 'Sedang offline', detail: a.message, onRetry: retry);
+      return StateView(
+        icon: Icons.wifi_off_rounded,
+        title: 'Sedang offline',
+        detail: a.message,
+        onRetry: retry,
+      );
     }
     if (a.forbidden || a.unauthorized) {
-      return StateView(icon: Icons.lock_outline_rounded, title: 'Akses ditolak', detail: a.message, onRetry: retry);
+      return StateView(
+        icon: Icons.lock_outline_rounded,
+        title: 'Akses ditolak',
+        detail: a.message,
+        onRetry: retry,
+      );
     }
-    return StateView(icon: Icons.error_outline_rounded, title: 'Terjadi kesalahan', detail: a.message, onRetry: retry);
+    return StateView(
+      icon: Icons.error_outline_rounded,
+      title: 'Terjadi kesalahan',
+      detail: a.message,
+      onRetry: retry,
+    );
   }
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 48, color: C.muted),
-            const SizedBox(height: 12),
-            Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
-            if (detail != null) ...[
-              const SizedBox(height: 6),
-              Text(detail!, style: const TextStyle(color: C.muted), textAlign: TextAlign.center),
-            ],
-            if (onRetry != null) ...[
-              const SizedBox(height: 16),
-              OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Coba lagi')),
-            ],
-          ]),
-        ),
-      );
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 48, color: C.muted),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            textAlign: TextAlign.center,
+          ),
+          if (detail != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              detail!,
+              style: const TextStyle(color: C.muted),
+              textAlign: TextAlign.center,
+            ),
+          ],
+          if (onRetry != null) ...[
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Coba lagi'),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
 }
 
 /// Memuat data dengan keadaan loading/kosong/error dan tarik-untuk-memuat-ulang.
@@ -159,7 +256,13 @@ class Loader<T> extends StatefulWidget {
   final Widget Function(BuildContext, T, Future<void> Function()) builder;
   final bool Function(T)? isEmpty;
   final String emptyText;
-  const Loader({super.key, required this.load, required this.builder, this.isEmpty, this.emptyText = 'Belum ada data.'});
+  const Loader({
+    super.key,
+    required this.load,
+    required this.builder,
+    this.isEmpty,
+    this.emptyText = 'Belum ada data.',
+  });
   @override
   State<Loader<T>> createState() => LoaderState<T>();
 }
@@ -204,13 +307,22 @@ class LoaderState<T> extends State<Loader<T>> {
     if (widget.isEmpty?.call(d) ?? false) {
       return RefreshIndicator(
         onRefresh: reload,
-        child: ListView(children: [
-          const SizedBox(height: 120),
-          StateView(icon: Icons.inbox_outlined, title: widget.emptyText, onRetry: reload),
-        ]),
+        child: ListView(
+          children: [
+            const SizedBox(height: 120),
+            StateView(
+              icon: Icons.inbox_outlined,
+              title: widget.emptyText,
+              onRetry: reload,
+            ),
+          ],
+        ),
       );
     }
-    return RefreshIndicator(onRefresh: reload, child: widget.builder(context, d, reload));
+    return RefreshIndicator(
+      onRefresh: reload,
+      child: widget.builder(context, d, reload),
+    );
   }
 }
 
@@ -219,19 +331,31 @@ class StatCard extends StatelessWidget {
   final String value;
   final String label;
   final Color color;
-  const StatCard(this.icon, this.value, this.label, {super.key, this.color = C.accent});
+  const StatCard(
+    this.icon,
+    this.value,
+    this.label, {
+    super.key,
+    this.color = C.accent,
+  });
   @override
   Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 8),
-            Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-            Text(label, style: const TextStyle(color: C.muted, fontSize: 12)),
-          ]),
-        ),
-      );
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 22),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          ),
+          Text(label, style: const TextStyle(color: C.muted, fontSize: 12)),
+        ],
+      ),
+    ),
+  );
 }
 
 class SectionTitle extends StatelessWidget {
@@ -240,12 +364,19 @@ class SectionTitle extends StatelessWidget {
   const SectionTitle(this.text, {super.key, this.trailing});
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
-        child: Row(children: [
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-          ?trailing,
-        ]),
-      );
+    padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 /// Grafik batang sederhana tanpa paket tambahan.
@@ -256,31 +387,54 @@ class Bars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (values.isEmpty) {
-      return SizedBox(height: height, child: const Center(child: Text('Belum ada pemakaian.', style: TextStyle(color: C.muted))));
+      return SizedBox(
+        height: height,
+        child: const Center(
+          child: Text('Belum ada pemakaian.', style: TextStyle(color: C.muted)),
+        ),
+      );
     }
     final mx = values.reduce((a, b) => a > b ? a : b).toDouble();
     return SizedBox(
       height: height,
-      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        for (final v in values)
-          Expanded(
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 1.5),
-              height: mx == 0 ? 1 : (height * v / mx).clamp(1, height).toDouble(),
-              decoration: BoxDecoration(
-                  gradient: const LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [C.accent, C.accent2]),
-                  borderRadius: BorderRadius.circular(3)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (final v in values)
+            Expanded(
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                height: mx == 0
+                    ? 1
+                    : (height * v / mx).clamp(1, height).toDouble(),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [C.accent, C.accent2],
+                  ),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
             ),
-          ),
-      ]),
+        ],
+      ),
     );
   }
 }
 
-void toast(BuildContext context, String text) =>
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
+void toast(BuildContext context, String text) => ScaffoldMessenger.of(context)
+    .showSnackBar(
+      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
+    );
 
-Future<bool> confirmDialog(BuildContext context, String title, String body, {String ok = 'Ya', bool danger = false}) async {
+Future<bool> confirmDialog(
+  BuildContext context,
+  String title,
+  String body, {
+  String ok = 'Ya',
+  bool danger = false,
+}) async {
   final r = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
@@ -288,11 +442,17 @@ Future<bool> confirmDialog(BuildContext context, String title, String body, {Str
       title: Text(title),
       content: Text(body),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
+        TextButton(
+          onPressed: () => Navigator.pop(c, false),
+          child: const Text('Batal'),
+        ),
         FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: danger ? C.bad : C.accent),
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(ok)),
+          style: FilledButton.styleFrom(
+            backgroundColor: danger ? C.bad : C.accent,
+          ),
+          onPressed: () => Navigator.pop(c, true),
+          child: Text(ok),
+        ),
       ],
     ),
   );
@@ -305,7 +465,10 @@ class ArveLogo extends StatelessWidget {
   final bool background;
   const ArveLogo({super.key, this.size = 48, this.background = true});
   @override
-  Widget build(BuildContext context) => SizedBox.square(dimension: size, child: CustomPaint(painter: _LogoPainter(background)));
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _LogoPainter(background)),
+  );
 }
 
 class _LogoPainter extends CustomPainter {
@@ -316,22 +479,45 @@ class _LogoPainter extends CustomPainter {
     final u = s.width / 100;
     Offset p(double x, double y) => Offset(x * u, y * u);
     if (background) {
-      final r = RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(22 * u));
+      final r = RRect.fromRectAndRadius(
+        Offset.zero & s,
+        Radius.circular(22 * u),
+      );
       canvas.drawRRect(r, Paint()..color = C.bg);
-      canvas.drawRRect(r.deflate(0.6 * u), Paint()..style = PaintingStyle.stroke..strokeWidth = 1.2 * u..color = C.border);
-    }
-    final path = Path()..moveTo(30 * u, 74 * u)..lineTo(50 * u, 26 * u)..lineTo(70 * u, 74 * u);
-    canvas.drawPath(
-        path,
+      canvas.drawRRect(
+        r.deflate(0.6 * u),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 9 * u
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..shader = const LinearGradient(colors: [C.accent, C.accent2]).createShader(Rect.fromPoints(p(30, 74), p(70, 26))));
-    canvas.drawCircle(p(50, 58), 6.5 * u, Paint()..color = const Color(0xFFF1F5FF));
+          ..strokeWidth = 1.2 * u
+          ..color = C.border,
+      );
+    }
+    final path = Path()
+      ..moveTo(28 * u, 78 * u)
+      ..lineTo(50 * u, 22 * u)
+      ..lineTo(72 * u, 78 * u);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 9.5 * u
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..shader = const LinearGradient(colors: [C.accent, C.accent2])
+            .createShader(Rect.fromPoints(p(28, 78), p(72, 22))),
+    );
+    // Kilau empat sudut menggantikan palang huruf A.
+    final spark = Path()
+      ..moveTo(50 * u, 49.5 * u)
+      ..quadraticBezierTo(51.6 * u, 58.4 * u, 59.5 * u, 60 * u)
+      ..quadraticBezierTo(51.6 * u, 61.6 * u, 50 * u, 70.5 * u)
+      ..quadraticBezierTo(48.4 * u, 61.6 * u, 40.5 * u, 60 * u)
+      ..quadraticBezierTo(48.4 * u, 58.4 * u, 50 * u, 49.5 * u)
+      ..close();
+    canvas.drawPath(spark, Paint()..color = const Color(0xFFF1F5FF));
   }
 
   @override
-  bool shouldRepaint(covariant _LogoPainter old) => old.background != background;
+  bool shouldRepaint(covariant _LogoPainter old) =>
+      old.background != background;
 }
