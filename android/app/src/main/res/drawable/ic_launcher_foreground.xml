@@ -12,6 +12,7 @@
                 android:startColor="#FF3B82F6" android:endColor="#FF8B5CF6" />
         </aapt:attr>
     </path>
-    <path android:fillColor="#FFF1F5FF"
-        android:pathData="M54.00,53.62 Q55.20,60.30 61.12,61.50 Q55.20,62.70 54.00,69.38 Q52.80,62.70 46.88,61.50 Q52.80,60.30 54.00,53.62 Z" />
+    <path android:strokeColor="#FFF1F5FF" android:strokeWidth="3.375"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M48.75,54.75 L54.75,59.25 L48.75,63.75 M57.00,65.25 L60.75,65.25" />
 </vector>

@@ -506,15 +506,22 @@ class _LogoPainter extends CustomPainter {
         ..shader = const LinearGradient(colors: [C.accent, C.accent2])
             .createShader(Rect.fromPoints(p(28, 78), p(72, 22))),
     );
-    // Kilau empat sudut menggantikan palang huruf A.
-    final spark = Path()
-      ..moveTo(50 * u, 49.5 * u)
-      ..quadraticBezierTo(51.6 * u, 58.4 * u, 59.5 * u, 60 * u)
-      ..quadraticBezierTo(51.6 * u, 61.6 * u, 50 * u, 70.5 * u)
-      ..quadraticBezierTo(48.4 * u, 61.6 * u, 40.5 * u, 60 * u)
-      ..quadraticBezierTo(48.4 * u, 58.4 * u, 50 * u, 49.5 * u)
-      ..close();
-    canvas.drawPath(spark, Paint()..color = const Color(0xFFF1F5FF));
+    // Tanda prompt ">_" menggantikan palang huruf A.
+    final prompt = Path()
+      ..moveTo(43 * u, 51 * u)
+      ..lineTo(51 * u, 57 * u)
+      ..lineTo(43 * u, 63 * u)
+      ..moveTo(54 * u, 65 * u)
+      ..lineTo(59 * u, 65 * u);
+    canvas.drawPath(
+      prompt,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.5 * u
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = const Color(0xFFF1F5FF),
+    );
   }
 
   @override
