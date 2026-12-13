@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../ui.dart';
+import 'connections.dart';
 
 class MoreScreen extends StatelessWidget {
   final VoidCallback onLogout;
@@ -15,7 +16,7 @@ class MoreScreen extends StatelessWidget {
       (Icons.verified_user_outlined, 'Approvals', 'Aksi yang menunggu izinmu', const ApprovalsScreen() as Widget),
       (Icons.schedule, 'Automations', 'Tugas terjadwal', const AutomationsScreen()),
       (Icons.data_usage, 'Usage', 'Pemakaian token dan batas', const UsageScreen()),
-      (Icons.hub_outlined, 'Integrations', 'ARVEPoS, ARVEMART', const IntegrationsScreen()),
+      (Icons.hub_outlined, 'Koneksi', 'GitHub, server MCP, laporan bisnis', const ConnectionsScreen()),
       (Icons.receipt_long_outlined, 'Audit logs', 'Jejak aksi penting', const AuditScreen()),
       (Icons.settings_outlined, 'Settings', 'Server, batas, perangkat', SettingsScreen(onLogout: onLogout)),
     ];
@@ -268,50 +269,6 @@ class UsageScreen extends StatelessWidget {
               const Text('Biaya tidak dihitung di sini karena harga tiap penyedia berbeda. Lihat tagihan di dasbor penyedia AI.', style: TextStyle(color: C.muted, fontSize: 12)),
             ]);
           },
-        ),
-      );
-}
-
-class IntegrationsScreen extends StatelessWidget {
-  const IntegrationsScreen({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Integrations')),
-        body: Loader<List>(
-          load: () async => (await Api.instance.get('/integrations') as Map)['items'] as List,
-          isEmpty: (l) => l.isEmpty,
-          builder: (context, l, _) => ListView(padding: const EdgeInsets.all(16), children: [
-            for (final i in l)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Expanded(child: Text(i['title'].toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-                        Pill(i['connected'] == true ? 'Terhubung' : 'Belum diatur', i['connected'] == true ? C.ok : C.muted),
-                      ]),
-                      const SizedBox(height: 8),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
-                        for (final r in (i['reports'] as Map).entries)
-                          ActionChip(
-                            label: Text(r.value.toString()),
-                            onPressed: i['connected'] != true
-                                ? null
-                                : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ReportScreen(i['id'].toString(), r.key, r.value.toString()))),
-                          ),
-                      ]),
-                      if (i['connected'] != true)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 8),
-                          child: Text('Isi URL dan token laporan di .env server (lihat docs/BUSINESS_REPORTS.md).', style: TextStyle(color: C.muted, fontSize: 12)),
-                        ),
-                    ]),
-                  ),
-                ),
-              ),
-          ]),
         ),
       );
 }

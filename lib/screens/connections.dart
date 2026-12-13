@@ -1,0 +1,245 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../ui.dart';
+import 'more.dart' show ReportScreen;
+
+/// Koneksi gaya MCP: daftar mulai kosong, pemilik menambah sendiri. Semua koneksi berjalan di server.
+class ConnectionsScreen extends StatefulWidget {
+  const ConnectionsScreen({super.key});
+  @override
+  State<ConnectionsScreen> createState() => _ConnectionsScreenState();
+}
+
+class _ConnectionsScreenState extends State<ConnectionsScreen> {
+  final key = GlobalKey<LoaderState<List>>();
+
+  Future<void> add() async {
+    final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const AddConnectionScreen()));
+    if (done == true) key.currentState?.reload();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Koneksi')),
+        floatingActionButton: FloatingActionButton.extended(onPressed: add, icon: const Icon(Icons.add), label: const Text('Tambah')),
+        body: Loader<List>(
+          key: key,
+          load: () async => (await Api.instance.get('/connections') as Map)['items'] as List,
+          isEmpty: (l) => l.isEmpty,
+          emptyText: 'Belum ada koneksi.\nTekan Tambah untuk menyambungkan GitHub, server MCP lain, atau laporan ARVEPoS/ARVEMART.',
+          builder: (context, l, reload) => ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 90), children: [
+            for (final c in l)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Card(
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    leading: Icon(c['type'] == 'mcp' ? Icons.extension_outlined : Icons.bar_chart, color: C.accent),
+                    title: Text(c['title'].toString(), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(_subtitle(c as Map), style: const TextStyle(color: C.muted, fontSize: 12)),
+                    trailing: _statusPill(c),
+                    onTap: () async {
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => ConnectionDetail(c['id'].toString())));
+                      reload();
+                    },
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      );
+}
+
+String _subtitle(Map c) {
+  if (c['type'] != 'mcp') return 'Laporan baca-saja';
+  final off = (c['tools_off'] ?? 0) as num;
+  return 'MCP · ${c['tools']} tool${off > 0 ? ' ($off mati)' : ''}';
+}
+
+Widget _statusPill(Map c) => switch (c['status']) {
+      'ok' => const Pill('Tersambung', C.ok),
+      'off' => const Pill('Mati', C.muted),
+      _ => const Pill('Gagal', C.bad),
+    };
+
+class AddConnectionScreen extends StatefulWidget {
+  const AddConnectionScreen({super.key});
+  @override
+  State<AddConnectionScreen> createState() => _AddConnectionScreenState();
+}
+
+class _AddConnectionScreenState extends State<AddConnectionScreen> {
+  Map? tpl;
+  final name = TextEditingController(), url = TextEditingController(), token = TextEditingController();
+  bool busy = false;
+
+  void pick(Map t) {
+    setState(() {
+      tpl = t;
+      url.text = (t['url'] ?? '').toString();
+      name.text = t['type'] == 'report' || t['id'] == 'mcp' ? '' : t['id'].toString();
+      token.clear();
+    });
+  }
+
+  Future<void> save() async {
+    final t = tpl!;
+    setState(() => busy = true);
+    try {
+      final r = await Api.instance.post('/connections', {
+        'type': t['type'],
+        'name': name.text.trim(),
+        'source': t['id'],
+        'url': url.text.trim(),
+        'token': token.text.trim(),
+        if (t['type'] == 'mcp' && t['id'] != 'mcp') 'title': t['title'],
+      }) as Map;
+      if (!mounted) return;
+      toast(context, r['info'].toString().split('\n').first);
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(tpl == null ? 'Tambah koneksi' : tpl!['title'].toString())),
+        body: tpl == null
+            ? Loader<List>(
+                load: () async => (await Api.instance.get('/connections/templates') as Map)['items'] as List,
+                builder: (context, l, _) => ListView(padding: const EdgeInsets.all(16), children: [
+                  for (final t in l)
+                    Card(
+                      child: ListTile(
+                        leading: Icon(t['type'] == 'mcp' ? Icons.extension_outlined : Icons.bar_chart, color: C.accent),
+                        title: Text(t['title'].toString()),
+                        subtitle: Text(t['help'].toString(), style: const TextStyle(color: C.muted, fontSize: 12)),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => pick(t as Map),
+                      ),
+                    ),
+                ]),
+              )
+            : ListView(padding: const EdgeInsets.all(16), children: [
+                Text(tpl!['help'].toString(), style: const TextStyle(color: C.muted)),
+                const SizedBox(height: 16),
+                if (tpl!['type'] == 'mcp') ...[
+                  TextField(controller: name, decoration: const InputDecoration(labelText: 'Nama', hintText: 'huruf kecil, mis. github')),
+                  const SizedBox(height: 12),
+                ],
+                TextField(controller: url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'URL')),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: token,
+                  obscureText: true,
+                  autocorrect: false,
+                  decoration: InputDecoration(labelText: 'Token', helperText: tpl!['token_hint'].toString(), helperMaxLines: 2),
+                ),
+                const SizedBox(height: 8),
+                const Text('Token disimpan di server, bukan di HP ini.', style: TextStyle(color: C.muted, fontSize: 12)),
+                const SizedBox(height: 20),
+                GradientButton(busy ? 'Menyambungkan…' : 'Sambungkan', icon: Icons.link, onPressed: busy ? null : save),
+              ]),
+      );
+}
+
+class ConnectionDetail extends StatefulWidget {
+  final String id;
+  const ConnectionDetail(this.id, {super.key});
+  @override
+  State<ConnectionDetail> createState() => _ConnectionDetailState();
+}
+
+class _ConnectionDetailState extends State<ConnectionDetail> {
+  final key = GlobalKey<LoaderState<Map>>();
+
+  Future<void> act(Future<void> Function() f) async {
+    try {
+      await f();
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    }
+    key.currentState?.reload();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Koneksi'), actions: [
+          IconButton(
+            tooltip: 'Hapus',
+            icon: const Icon(Icons.delete_outline, color: C.bad),
+            onPressed: () async {
+              if (!await confirmDialog(context, 'Hapus koneksi?', 'Token-nya ikut dihapus dari server.', ok: 'Hapus', danger: true)) return;
+              try {
+                await Api.instance.delete('/connections/${widget.id}');
+                if (context.mounted) Navigator.pop(context);
+              } catch (e) {
+                if (context.mounted) toast(context, e.toString());
+              }
+            },
+          ),
+        ]),
+        body: Loader<Map>(
+          key: key,
+          load: () async => await Api.instance.get('/connections/${widget.id}') as Map,
+          builder: (context, c, _) {
+            final mcp = c['type'] == 'mcp';
+            return ListView(padding: const EdgeInsets.all(16), children: [
+              Row(children: [
+                Expanded(child: Text(c['title'].toString(), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+                _statusPill(c),
+              ]),
+              const SizedBox(height: 4),
+              Text(c['url'].toString(), style: const TextStyle(color: C.muted, fontSize: 12)),
+              if (c['error'] != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(c['error'].toString(), style: const TextStyle(color: C.bad))),
+              if (mcp) ...[
+                const SizedBox(height: 8),
+                Card(
+                  child: SwitchListTile(
+                    title: const Text('Aktif'),
+                    value: c['enabled'] == true,
+                    onChanged: (v) => act(() => Api.instance.patch('/connections/${widget.id}', {'enabled': v})),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => act(() => Api.instance.post('/connections/${widget.id}/test')),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Sambung ulang'),
+                  ),
+                ),
+                const SectionTitle('Tool'),
+                const Text('Tool "baca" langsung jalan. Tool "ubah" selalu minta izinmu dulu. Tool yang dimatikan tidak dipakai agent.',
+                    style: TextStyle(color: C.muted, fontSize: 12)),
+                const SizedBox(height: 8),
+                if ((c['tools_list'] as List).isEmpty)
+                  const Padding(padding: EdgeInsets.all(12), child: Text('Belum ada tool (koneksi mati atau gagal).', style: TextStyle(color: C.muted))),
+                for (final t in c['tools_list'] as List)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(t['name'].toString(), style: const TextStyle(fontSize: 14)),
+                    subtitle: Text('${t['readonly'] == true ? 'baca' : 'ubah'} · ${t['description']}', maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: C.muted, fontSize: 12)),
+                    value: t['enabled'] == true,
+                    onChanged: (v) => act(() => Api.instance.patch('/connections/${widget.id}/tools', {'tool': t['name'], 'enabled': v})),
+                  ),
+              ] else ...[
+                const SectionTitle('Laporan'),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final r in (c['reports'] as Map).entries)
+                    ActionChip(
+                      label: Text(r.value.toString()),
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ReportScreen(widget.id, r.key, r.value.toString()))),
+                    ),
+                ]),
+              ],
+            ]);
+          },
+        ),
+      );
+}
