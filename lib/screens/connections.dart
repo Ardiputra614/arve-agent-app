@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../ui.dart';
@@ -16,6 +20,7 @@ const builtinTemplates = <Map<String, dynamic>>[
     'type': 'mcp',
     'title': 'GitHub',
     'url': 'https://api.githubcopilot.com/mcp/',
+    'login': true,
     'token_hint': 'Personal access token GitHub (github_pat_… atau ghp_…)',
     'help': 'Repo, issue dan pull request. Aksi yang mengubah sesuatu tetap minta izin.',
   },
@@ -170,6 +175,23 @@ class _AddConnectionScreenState extends State<AddConnectionScreen> {
     });
   }
 
+  Future<void> githubLogin() async {
+    setState(() => busy = true);
+    try {
+      final r = await Api.instance.post('/github/login') as Map;
+      if (!mounted) return;
+      final info = await showDialog<String>(context: context, barrierDismissible: false, builder: (_) => GithubLoginDialog(r));
+      if (info != null && mounted) {
+        toast(context, info.split('\n').first);
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) toast(context, serverTooOld(e) ? tooOldText : e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> save() async {
     final t = tpl!;
     setState(() => busy = true);
@@ -213,6 +235,12 @@ class _AddConnectionScreenState extends State<AddConnectionScreen> {
             : ListView(padding: const EdgeInsets.all(16), children: [
                 Text((tpl!['help'] ?? '').toString(), style: const TextStyle(color: C.muted)),
                 const SizedBox(height: 16),
+                if (tpl!['id'] == 'github' && tpl!['login'] == true) ...[
+                  GradientButton('Masuk dengan GitHub', icon: Icons.login, onPressed: busy ? null : githubLogin),
+                  const SizedBox(height: 16),
+                  const Text('Atau tempel personal access token:', style: TextStyle(color: C.muted)),
+                  const SizedBox(height: 12),
+                ],
                 if (tpl!['type'] == 'mcp') ...[
                   TextField(controller: name, decoration: const InputDecoration(labelText: 'Nama', hintText: 'huruf kecil, mis. github')),
                   const SizedBox(height: 12),
@@ -327,5 +355,96 @@ class _ConnectionDetailState extends State<ConnectionDetail> {
             ]);
           },
         ),
+      );
+}
+
+/// Login GitHub seperti ARVEDEPLOY: tampilkan kode, buka github.com/login/device, server menunggu token.
+class GithubLoginDialog extends StatefulWidget {
+  final Map start;
+  const GithubLoginDialog(this.start, {super.key});
+  @override
+  State<GithubLoginDialog> createState() => _GithubLoginDialogState();
+}
+
+class _GithubLoginDialogState extends State<GithubLoginDialog> {
+  Timer? timer;
+  String? error;
+
+  String get code => widget.start['user_code'].toString();
+  String get uri => (widget.start['verification_uri'] ?? 'https://github.com/login/device').toString();
+
+  @override
+  void initState() {
+    super.initState();
+    schedule((widget.start['interval'] as num?)?.toInt() ?? 5);
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  void schedule(int seconds) => timer = Timer(Duration(seconds: seconds), poll);
+
+  Future<void> poll() async {
+    try {
+      final r = await Api.instance.post('/github/login/poll', {'login_id': widget.start['login_id']}) as Map;
+      if (!mounted) return;
+      if (r['status'] == 'authorized') {
+        Navigator.pop(context, (r['info'] ?? 'GitHub tersambung.').toString());
+        return;
+      }
+      schedule((r['interval'] as num?)?.toInt() ?? 5);
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      if (e.code == 410 || e.code == 404) {
+        setState(() => error = e.message);
+      } else {
+        schedule(5);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Masuk dengan GitHub'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('1. Salin kode ini.\n2. Buka GitHub, tempel kode, lalu setujui ARVE Agent.'),
+          const SizedBox(height: 16),
+          Center(child: SelectableText(code, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 3))),
+          const SizedBox(height: 8),
+          Center(
+            child: TextButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: code));
+                toast(context, 'Kode disalin');
+              },
+              icon: const Icon(Icons.copy),
+              label: const Text('Salin kode'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (error == null)
+            const Row(children: [
+              SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+              SizedBox(width: 10),
+              Expanded(child: Text('Menunggu persetujuan di GitHub…', style: TextStyle(color: C.muted))),
+            ])
+          else
+            Text(error!, style: const TextStyle(color: C.bad)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
+          if (error == null)
+            FilledButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: code));
+                launchUrl(Uri.parse(uri), mode: LaunchMode.externalApplication);
+              },
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('Buka GitHub'),
+            ),
+        ],
       );
 }

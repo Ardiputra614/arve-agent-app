@@ -50,4 +50,13 @@ void main() {
     expect(serverTooOld(ApiError(404, 'koneksi tidak ada')), isFalse);
     expect(serverTooOld(ApiError(0, 'offline')), isFalse);
   });
+
+  testWidgets('login GitHub menampilkan kode untuk disalin', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        theme: arveTheme(),
+        home: const Scaffold(body: GithubLoginDialog({'login_id': 'x', 'user_code': 'ABCD-1234', 'interval': 600}))));
+    expect(find.text('ABCD-1234'), findsOneWidget);
+    expect(find.text('Buka GitHub'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
