@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../api.dart';
+import '../files.dart';
 import '../ui.dart';
 
 class _Msg {
@@ -11,8 +15,19 @@ class _Msg {
   String text;
   Map<String, dynamic>? ask;
   String? answered;
-  _Msg(this.role, this.text, {this.ask});
+  final List<Map> files;
+  _Msg(this.role, this.text, {this.ask, List<Map>? files}) : files = files ?? [];
 }
+
+/// Lampiran yang dipilih tapi belum dikirim.
+class _Pending {
+  final String name;
+  final Uint8List bytes;
+  _Pending(this.name, this.bytes);
+  bool get image => RegExp(r'\.(png|jpe?g|webp|gif)$', caseSensitive: false).hasMatch(name);
+}
+
+const _maxUpload = 25 * 1024 * 1024;
 
 /// Chat dengan agent atau CEO, streaming lewat SSE (spesifikasi 13.3 Chat).
 class ChatScreen extends StatefulWidget {
@@ -35,6 +50,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool sttReady = false, listening = false;
   String? sttLocale;
   bool sending = false;
+  final pending = <_Pending>[];
 
   @override
   void initState() {
@@ -122,7 +138,10 @@ class _ChatScreenState extends State<ChatScreen> {
         working = active == null ? null : (d['active_status'] == 'approval_required' ? 'Menunggu izinmu' : 'Sedang bekerja…');
         msgs
           ..clear()
-          ..addAll([for (final x in m['items'] as List) _Msg(x['role'] as String, x['content'] as String)]);
+          ..addAll([
+            for (final x in m['items'] as List)
+              _Msg(x['role'] as String, x['content'] as String, files: [for (final f in ((x['meta'] as Map?)?['files'] as List? ?? [])) f as Map]),
+          ]);
       });
       remember();
       if (active != null) listen(active);
@@ -176,24 +195,110 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  void addPending(String name, Uint8List? bytes) {
+    if (bytes == null) return;
+    if (bytes.length > _maxUpload) {
+      toast(context, '$name lebih dari 25 MB, terlalu besar.');
+      return;
+    }
+    if (pending.length >= 10) {
+      toast(context, 'Maksimal 10 lampiran per pesan.');
+      return;
+    }
+    setState(() => pending.add(_Pending(name, bytes)));
+  }
+
+  /// Lampirkan foto, kamera, atau file apa saja (PDF, dokumen, APK), seperti di WhatsApp.
+  void attach() => showModalBottomSheet(
+        context: context,
+        backgroundColor: C.surface,
+        builder: (c) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined, color: C.accent),
+              title: const Text('Foto dari galeri'),
+              onTap: () async {
+                Navigator.pop(c);
+                try {
+                  for (final x in await ImagePicker().pickMultiImage(imageQuality: 85, maxWidth: 2048)) {
+                    addPending(x.name, await x.readAsBytes());
+                  }
+                } catch (e) {
+                  if (mounted) toast(context, e.toString());
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined, color: C.accent),
+              title: const Text('Kamera'),
+              onTap: () async {
+                Navigator.pop(c);
+                try {
+                  final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85, maxWidth: 2048);
+                  if (x != null) addPending(x.name, await x.readAsBytes());
+                } catch (e) {
+                  if (mounted) toast(context, e.toString());
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.attach_file, color: C.accent),
+              title: const Text('Dokumen atau file lain'),
+              subtitle: const Text('PDF, Word, Excel, CSV, APK, ZIP, dan lainnya', style: TextStyle(color: C.muted)),
+              onTap: () async {
+                Navigator.pop(c);
+                try {
+                  for (final f in await FilePicker.pickFiles()) {
+                    final n = await f.length() ?? 0;
+                    if (n > _maxUpload) {
+                      if (mounted) toast(context, '${f.name} lebih dari 25 MB, terlalu besar.');
+                      continue;
+                    }
+                    addPending(f.name, await f.readAsBytes());
+                  }
+                } catch (e) {
+                  if (mounted) toast(context, e.toString());
+                }
+              },
+            ),
+          ]),
+        ),
+      );
+
   Future<void> send() async {
     final t = input.text.trim();
-    if (t.isEmpty || task != null || sending) return;
-    setState(() => sending = true);
+    if ((t.isEmpty && pending.isEmpty) || task != null || sending) return;
+    setState(() {
+      sending = true;
+      if (pending.isNotEmpty) working = 'Mengunggah lampiran…';
+    });
     try {
-      final r = await Api.instance.post('/chat', {'text': t, 'conversation_id': conv, 'mode': mode}) as Map;
+      final up = <Map>[];
+      for (final p in List.of(pending)) {
+        up.add(await Api.instance.upload(p.name, p.bytes, conversationId: conv));
+      }
+      final r = await Api.instance.post('/chat', {
+        'text': t,
+        'conversation_id': conv,
+        'mode': mode,
+        if (up.isNotEmpty) 'files': [for (final f in up) f['id']],
+      }) as Map;
       input.clear();
       setState(() {
         conv = r['conversation_id'] as int;
         task = r['task_id'] as int;
         working = 'Sedang bekerja…';
-        msgs.add(_Msg('user', t));
+        msgs.add(_Msg('user', t, files: up));
+        pending.clear();
       });
       remember();
       toEnd();
       listen(task!);
     } catch (e) {
-      if (mounted) toast(context, e.toString());
+      if (mounted) {
+        toast(context, e.toString());
+        if (task == null) setState(() => working = null);
+      }
     } finally {
       if (mounted) setState(() => sending = false);
     }
@@ -211,6 +316,9 @@ class _ChatScreenState extends State<ChatScreen> {
             answer!.text = e.data['text'] ?? '';
           case 'tool.result':
             working = '🔧 ${e.data['role'] != null ? '${e.data['role']} › ' : ''}${e.data['tool']}';
+          case 'file':
+            final f = Map.of(e.data['file'] as Map);
+            msgs.add(_Msg('assistant', '', files: [f]));
           case 'agent.started':
             msgs.add(_Msg('ev', '▶ ${e.data['agent']} mulai bekerja'));
           case 'agent.completed':
@@ -366,7 +474,10 @@ class _ChatScreenState extends State<ChatScreen> {
           border: me ? null : Border.all(color: C.border),
           borderRadius: BorderRadius.circular(16),
         ),
-        child: SelectableText(m.text, style: TextStyle(color: me ? Colors.white : C.text)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          for (final f in m.files) FileBubble(f, mine: me),
+          if (m.text.isNotEmpty) SelectableText(m.text, style: TextStyle(color: me ? Colors.white : C.text)),
+        ]),
       ),
     );
   }
@@ -414,9 +525,27 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
           ),
+        if (pending.isNotEmpty)
+          SizedBox(
+            height: 64,
+            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+              for (final p in pending)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8, top: 6),
+                  child: InputChip(
+                    avatar: p.image
+                        ? ClipRRect(borderRadius: BorderRadius.circular(4), child: Image.memory(p.bytes, width: 28, height: 28, fit: BoxFit.cover))
+                        : const Icon(Icons.insert_drive_file_outlined, size: 18),
+                    label: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 140), child: Text(p.name, overflow: TextOverflow.ellipsis)),
+                    onDeleted: sending ? null : () => setState(() => pending.remove(p)),
+                  ),
+                ),
+            ]),
+          ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+          padding: const EdgeInsets.fromLTRB(4, 4, 12, 10),
           child: Row(children: [
+            IconButton(tooltip: 'Lampirkan', onPressed: sending ? null : attach, icon: const Icon(Icons.attach_file, color: C.muted)),
             Expanded(
               child: TextField(
                 controller: input,
