@@ -65,9 +65,34 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     key.currentState?.reload();
   }
 
+  Future<void> remove(Map a) async {
+    if (!await confirmDialog(context, 'Hapus #${a['id']} dari riwayat?', '${a['tool']}', ok: 'Hapus', danger: true)) return;
+    try {
+      await Api.instance.delete('/approvals/${a['id']}');
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    }
+    key.currentState?.reload();
+  }
+
+  Future<void> clear() async {
+    if (!await confirmDialog(context, 'Hapus riwayat persetujuan?', 'Yang sudah disetujui, ditolak, atau kedaluwarsa dihapus. Yang masih menunggu tetap ada.',
+        ok: 'Hapus semua', danger: true)) {
+      return;
+    }
+    try {
+      final r = await Api.instance.delete('/approvals') as Map;
+      if (mounted) toast(context, '${r['deleted']} riwayat dihapus.');
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    }
+    key.currentState?.reload();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Approvals'), actions: [
+          IconButton(tooltip: 'Hapus riwayat', onPressed: clear, icon: const Icon(Icons.delete_sweep_outlined)),
           FilterChip(label: const Text('Menunggu'), selected: pendingOnly, onSelected: (v) {
             setState(() => pendingOnly = v);
             key.currentState?.reload();
@@ -88,8 +113,16 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                     padding: const EdgeInsets.all(14),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        Expanded(child: Text('#${a['id']} ${a['tool']}', style: const TextStyle(fontWeight: FontWeight.w600))),
+                        Expanded(
+                            child: Text(a['tool'] == 'chat.confirm' ? '#${a['id']} Izin dari chat · tugas #${a['task_id']}' : '#${a['id']} ${a['tool']}',
+                                style: const TextStyle(fontWeight: FontWeight.w600))),
                         StatusPill(a['status'] as String?),
+                        if (a['status'] != 'pending')
+                          IconButton(
+                              tooltip: 'Hapus',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => remove(a as Map),
+                              icon: const Icon(Icons.delete_outline, color: C.muted, size: 20)),
                       ]),
                       const SizedBox(height: 4),
                       Text('Diminta ${a['role']} · ${a['created'] ?? ''}', style: const TextStyle(color: C.muted, fontSize: 12)),
@@ -219,7 +252,13 @@ class UsageScreen extends StatelessWidget {
   const UsageScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Usage')),
+        appBar: AppBar(title: const Text('Usage'), actions: [
+          IconButton(
+              tooltip: 'Hapus riwayat pemakaian',
+              onPressed: () => clearHistory(context, '/usage', 'Hapus riwayat pemakaian?',
+                  'Semua catatan token dihapus, termasuk hitungan hari ini dan bulan ini untuk batas.', const UsageScreen()),
+              icon: const Icon(Icons.delete_sweep_outlined)),
+        ]),
         body: Loader<Map>(
           load: () async {
             final s = await Api.instance.get('/usage/summary') as Map;
@@ -273,6 +312,17 @@ class UsageScreen extends StatelessWidget {
       );
 }
 
+/// Hapus semua riwayat di [path] setelah dikonfirmasi, lalu muat ulang layar.
+Future<void> clearHistory(BuildContext context, String path, String title, String body, Widget again) async {
+  if (!await confirmDialog(context, title, body, ok: 'Hapus', danger: true)) return;
+  try {
+    await Api.instance.delete(path);
+    if (context.mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => again));
+  } catch (e) {
+    if (context.mounted) toast(context, e.toString());
+  }
+}
+
 class ReportScreen extends StatelessWidget {
   final String source, report, title;
   const ReportScreen(this.source, this.report, this.title, {super.key});
@@ -292,7 +342,13 @@ class AuditScreen extends StatelessWidget {
   const AuditScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Audit logs')),
+        appBar: AppBar(title: const Text('Audit logs'), actions: [
+          IconButton(
+              tooltip: 'Kosongkan log audit',
+              onPressed: () => clearHistory(context, '/audit', 'Kosongkan log audit?',
+                  'Semua catatan dihapus. Tersisa satu catatan bahwa log dikosongkan dan kapan.', const AuditScreen()),
+              icon: const Icon(Icons.delete_sweep_outlined)),
+        ]),
         body: Loader<List>(
           load: () async => (await Api.instance.get('/audit', {'limit': '200'}) as Map)['items'] as List,
           isEmpty: (l) => l.isEmpty,
