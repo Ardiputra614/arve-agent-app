@@ -1,4 +1,5 @@
 import 'package:arve_agent_app/api.dart';
+import 'package:arve_agent_app/screens/connections.dart';
 import 'package:arve_agent_app/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,5 +31,23 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: arveTheme(), home: const Scaffold(body: Center(child: ArveLogo(size: 64)))));
     expect(find.byType(ArveLogo), findsOneWidget);
     expect(tester.getSize(find.byType(ArveLogo)), const Size(64, 64));
+  });
+
+  testWidgets('tambah koneksi selalu menampilkan pilihan walau server gagal', (tester) async {
+    Api.instance.base = 'http://127.0.0.1:1';
+    await tester.pumpWidget(MaterialApp(theme: arveTheme(), home: const AddConnectionScreen()));
+    await tester.pumpAndSettle();
+    for (final n in ['GitHub', 'Server MCP lain', 'ARVEPoS', 'ARVEMART']) {
+      expect(find.text(n), findsOneWidget);
+    }
+    await tester.tap(find.text('GitHub'));
+    await tester.pump();
+    expect(find.text('Sambungkan'), findsOneWidget);
+  });
+
+  test('server lama dikenali dari rute yang tidak ada', () {
+    expect(serverTooOld(ApiError(404, 'rute tidak ada')), isTrue);
+    expect(serverTooOld(ApiError(404, 'koneksi tidak ada')), isFalse);
+    expect(serverTooOld(ApiError(0, 'offline')), isFalse);
   });
 }
