@@ -36,6 +36,11 @@ class Api {
 
   bool get loggedIn => base.isNotEmpty && token != null;
 
+  /// Setelan kecil di perangkat (mis. percakapan terakhir yang dibuka).
+  Future<String?> pref(String key) => _store.read(key: 'pref_$key');
+  Future<void> setPref(String key, String? value) =>
+      value == null ? _store.delete(key: 'pref_$key') : _store.write(key: 'pref_$key', value: value);
+
   Future<void> load() async {
     base = await _store.read(key: 'base') ?? '';
     token = await _store.read(key: 'token');

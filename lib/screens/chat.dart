@@ -16,7 +16,9 @@ class _Msg {
 
 /// Chat dengan agent atau CEO, streaming lewat SSE (spesifikasi 13.3 Chat).
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
+  /// Bila diisi (mis. dari detail tugas), percakapan ini yang dibuka. Bila kosong, percakapan terakhir dibuka lagi.
+  final int? conversationId;
+  const ChatScreen({super.key, this.conversationId});
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -32,6 +34,26 @@ class _ChatScreenState extends State<ChatScreen> {
   final stt = SpeechToText();
   bool sttReady = false, listening = false;
   String? sttLocale;
+  bool sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    restore();
+  }
+
+  /// Buka lagi percakapan terakhir (atau yang diminta), dan sambung ke jawaban yang masih dikerjakan.
+  Future<void> restore() async {
+    int? id = widget.conversationId;
+    try {
+      id ??= int.tryParse(await Api.instance.pref('last_conv') ?? '');
+    } catch (_) {} // penyimpanan perangkat belum siap: mulai percakapan baru
+    if (id != null && mounted) await openConv({'id': id}, quiet: widget.conversationId == null);
+  }
+
+  void remember() {
+    if (widget.conversationId == null) Api.instance.setPref('last_conv', conv?.toString()).catchError((_) {});
+  }
 
   /// Mic ke teks: suara diubah menjadi teks di kotak pesan (bahasa Indonesia bila tersedia di HP).
   Future<void> mic() async {
@@ -85,17 +107,70 @@ class _ChatScreenState extends State<ChatScreen> {
         if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
       });
 
-  Future<void> openConv(Map c) async {
+  Future<void> openConv(Map c, {bool quiet = false}) async {
     try {
+      final d = await Api.instance.get('/conversations/${c['id']}') as Map;
       final m = await Api.instance.get('/conversations/${c['id']}/messages') as Map;
+      if (!mounted) return;
+      sub?.cancel();
+      sub = null;
+      final active = d['active_task_id'] as int?;
       setState(() {
         conv = c['id'] as int;
-        mode = (c['mode'] ?? 'agent').toString();
+        mode = (d['mode'] ?? 'agent').toString();
+        task = active;
+        working = active == null ? null : (d['active_status'] == 'approval_required' ? 'Menunggu izinmu' : 'Sedang bekerja…');
         msgs
           ..clear()
           ..addAll([for (final x in m['items'] as List) _Msg(x['role'] as String, x['content'] as String)]);
       });
+      remember();
+      if (active != null) listen(active);
       toEnd();
+    } on ApiError catch (e) {
+      if (e.code == 404) {
+        Api.instance.setPref('last_conv', null).catchError((_) {});
+        if (!quiet && mounted) toast(context, 'Percakapan sudah dihapus.');
+      } else if (!quiet && mounted) {
+        toast(context, e.toString());
+      }
+    } catch (e) {
+      if (!quiet && mounted) toast(context, e.toString());
+    }
+  }
+
+  void newConv() {
+    sub?.cancel();
+    setState(() {
+      sub = null;
+      conv = null;
+      task = null;
+      working = null;
+      msgs.clear();
+    });
+    remember();
+  }
+
+  Future<void> deleteConv(Map c, VoidCallback reload) async {
+    if (!await confirmDialog(context, 'Hapus percakapan?', (c['title'] ?? '-').toString(), ok: 'Hapus', danger: true)) return;
+    try {
+      await Api.instance.delete('/conversations/${c['id']}');
+      if (c['id'] == conv) newConv();
+      reload();
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    }
+  }
+
+  Future<void> deleteAll(BuildContext sheet) async {
+    if (!await confirmDialog(context, 'Hapus semua percakapan?', 'Semua riwayat chat dihapus dari server. Tugasnya tetap ada di Tasks.',
+        ok: 'Hapus semua', danger: true)) {
+      return;
+    }
+    try {
+      await Api.instance.delete('/conversations');
+      newConv();
+      if (sheet.mounted) Navigator.pop(sheet);
     } catch (e) {
       if (mounted) toast(context, e.toString());
     }
@@ -103,7 +178,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> send() async {
     final t = input.text.trim();
-    if (t.isEmpty || task != null) return;
+    if (t.isEmpty || task != null || sending) return;
+    setState(() => sending = true);
     try {
       final r = await Api.instance.post('/chat', {'text': t, 'conversation_id': conv, 'mode': mode}) as Map;
       input.clear();
@@ -113,16 +189,21 @@ class _ChatScreenState extends State<ChatScreen> {
         working = 'Sedang bekerja…';
         msgs.add(_Msg('user', t));
       });
+      remember();
       toEnd();
       listen(task!);
     } catch (e) {
       if (mounted) toast(context, e.toString());
+    } finally {
+      if (mounted) setState(() => sending = false);
     }
   }
 
+  /// Juga dipakai untuk menyambung ulang ke tugas yang sedang berjalan: event lama diputar ulang dari awal.
   void listen(int id) {
     _Msg? answer;
     sub = Api.instance.stream(id).listen((e) {
+      if (!mounted) return;
       setState(() {
         switch (e.event) {
           case 'assistant.delta':
@@ -139,6 +220,14 @@ class _ChatScreenState extends State<ChatScreen> {
             working = 'Menunggu izinmu';
           case 'task.status':
             if (e.data['status'] == 'running') working = 'Sedang bekerja…';
+            final aid = e.data['approval'];
+            if (aid != null) {
+              for (final m in msgs) {
+                if (m.role == 'ask' && m.ask?['id'] == aid && m.answered == null) {
+                  m.answered = e.data['approved'] == true ? 'Diizinkan' : 'Ditolak';
+                }
+              }
+            }
           case 'task.completed':
             answer ??= (msgs..add(_Msg('assistant', ''))).last;
             answer!.text = e.data['text'] ?? answer!.text;
@@ -150,6 +239,7 @@ class _ChatScreenState extends State<ChatScreen> {
       });
       toEnd();
     }, onError: (Object e) {
+      if (!mounted) return;
       setState(() {
         msgs.add(_Msg('ev', 'Koneksi terputus: $e. Status tugas bisa dilihat di Tasks.'));
         finish();
@@ -196,10 +286,7 @@ class _ChatScreenState extends State<ChatScreen> {
               trailing: TextButton.icon(
                   onPressed: () {
                     Navigator.pop(c);
-                    setState(() {
-                      conv = null;
-                      msgs.clear();
-                    });
+                    newConv();
                   },
                   icon: const Icon(Icons.add),
                   label: const Text('Baru')),
@@ -209,9 +296,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 load: () async => (await Api.instance.get('/conversations') as Map)['items'] as List,
                 isEmpty: (l) => l.isEmpty,
                 emptyText: 'Belum ada percakapan.',
-                builder: (context, l, _) => ListView(children: [
+                builder: (context, l, reload) => ListView(children: [
                   for (final x in l)
                     ListTile(
+                      trailing: IconButton(
+                          tooltip: 'Hapus',
+                          onPressed: () => deleteConv(x as Map, reload),
+                          icon: const Icon(Icons.delete_outline, color: C.muted)),
                       leading: Icon(x['mode'] == 'ceo' ? Icons.workspace_premium : Icons.chat_bubble_outline, color: C.accent),
                       title: Text(x['title'] ?? '-', maxLines: 1, overflow: TextOverflow.ellipsis),
                       subtitle: Text('${x['messages']} pesan · ${fmtTs(x['updated_ts'])}', style: const TextStyle(color: C.muted)),
@@ -219,6 +310,15 @@ class _ChatScreenState extends State<ChatScreen> {
                         Navigator.pop(c);
                         openConv(x as Map);
                       },
+                    ),
+                  if (l.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: TextButton.icon(
+                          style: TextButton.styleFrom(foregroundColor: C.bad),
+                          onPressed: () => deleteAll(c),
+                          icon: const Icon(Icons.delete_sweep_outlined),
+                          label: const Text('Hapus semua percakapan')),
                     ),
                 ]),
               ),
@@ -337,7 +437,7 @@ class _ChatScreenState extends State<ChatScreen> {
             const SizedBox(width: 8),
             Container(
               decoration: const BoxDecoration(gradient: C.gradient, shape: BoxShape.circle),
-              child: IconButton(onPressed: task == null ? send : null, icon: const Icon(Icons.send_rounded, color: Colors.white), iconSize: 24, padding: const EdgeInsets.all(12)),
+              child: IconButton(onPressed: task == null && !sending ? send : null, icon: const Icon(Icons.send_rounded, color: Colors.white), iconSize: 24, padding: const EdgeInsets.all(12)),
             ),
           ]),
         ),

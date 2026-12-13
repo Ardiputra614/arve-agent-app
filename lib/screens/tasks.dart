@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../ui.dart';
+import 'chat.dart';
+import 'more.dart';
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
@@ -10,7 +12,7 @@ class TasksScreen extends StatefulWidget {
 }
 
 class _TasksScreenState extends State<TasksScreen> {
-  static const filters = [('Semua', ''), ('Berjalan', 'running'), ('Menunggu', 'pending'), ('Selesai', 'completed'), ('Gagal', 'failed')];
+  static const filters = [('Semua', ''), ('Berjalan', 'running'), ('Butuh izin', 'approval_required'), ('Menunggu', 'pending'), ('Selesai', 'completed'), ('Gagal', 'failed')];
   String filter = '';
   String q = '';
   final key = GlobalKey<LoaderState<List>>();
@@ -21,6 +23,23 @@ class _TasksScreenState extends State<TasksScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Row(children: [
             const Expanded(child: Text('Tasks', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
+            IconButton(
+              tooltip: 'Hapus tugas yang sudah selesai',
+              onPressed: () async {
+                if (!await confirmDialog(context, 'Hapus riwayat tugas?', 'Tugas yang selesai, gagal, atau dibatalkan dihapus. Yang masih berjalan tetap ada.',
+                    ok: 'Hapus', danger: true)) {
+                  return;
+                }
+                try {
+                  final r = await Api.instance.delete('/tasks') as Map;
+                  if (context.mounted) toast(context, '${r['deleted']} tugas dihapus.');
+                } catch (e) {
+                  if (context.mounted) toast(context, e.toString());
+                }
+                key.currentState?.reload();
+              },
+              icon: const Icon(Icons.delete_sweep_outlined),
+            ),
             SizedBox(
               width: 170,
               child: TextField(
@@ -103,11 +122,38 @@ class TaskDetail extends StatelessWidget {
           load: () async => await Api.instance.get('/tasks/$id') as Map,
           builder: (context, t, reload) {
             final open = ['pending', 'planning', 'running', 'approval_required', 'review'].contains(t['status']);
+            final conv = t['conversation_id'] as int?;
             final u = t['usage'] as Map? ?? {};
             return ListView(padding: const EdgeInsets.all(16), children: [
               Text(t['title'] ?? '-', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               Row(children: [StatusPill(t['status'] as String?), const SizedBox(width: 8), Text('oleh ${t['owner']}', style: const TextStyle(color: C.muted))]),
+              if (t['status'] == 'approval_required') ...[
+                const SizedBox(height: 12),
+                GradientButton(
+                  'Lihat dan jawab izinnya',
+                  icon: Icons.shield_outlined,
+                  onPressed: () async {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => const ApprovalsScreen()));
+                    await reload();
+                  },
+                ),
+              ],
+              if (conv != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  onPressed: () async {
+                    await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => Scaffold(appBar: AppBar(title: const Text('Chat')), body: SafeArea(child: ChatScreen(conversationId: conv)))));
+                    await reload();
+                  },
+                  icon: const Icon(Icons.forum_outlined),
+                  label: const Text('Buka chat'),
+                ),
+              ],
               if (['running', 'planning'].contains(t['status'])) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator(minHeight: 4)),
               if ((t['detail'] ?? '').toString().isNotEmpty) ...[const SectionTitle('Detail'), SelectableText(t['detail'].toString())],
               const SectionTitle('Hasil'),
@@ -144,6 +190,22 @@ class TaskDetail extends StatelessWidget {
                   },
                   icon: const Icon(Icons.cancel_outlined),
                   label: const Text('Batalkan tugas'),
+                ),
+              ] else ...[
+                const SizedBox(height: 16),
+                TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: C.bad),
+                  onPressed: () async {
+                    if (!await confirmDialog(context, 'Hapus tugas ini?', t['title'].toString(), ok: 'Hapus', danger: true)) return;
+                    try {
+                      await Api.instance.delete('/tasks/$id');
+                      if (context.mounted) Navigator.pop(context);
+                    } catch (e) {
+                      if (context.mounted) toast(context, e.toString());
+                    }
+                  },
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Hapus tugas'),
                 ),
               ],
             ]);
