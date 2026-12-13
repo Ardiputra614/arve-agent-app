@@ -762,7 +762,7 @@ Menu **More**:
 - Approvals.
 - Automations.
 - Usage.
-- Integrations.
+- Koneksi (Connections).
 - Audit Logs.
 - Settings.
 
@@ -875,7 +875,7 @@ Web dashboard menggunakan identitas visual yang sama dengan aplikasi Flutter.
 - Automations.
 - Approvals.
 - Usage.
-- Integrations.
+- Koneksi (Connections).
 - Audit Logs.
 - Settings.
 
@@ -941,6 +941,18 @@ Workflow harus memiliki timeout, retry terbatas, log, dan mekanisme penghentian.
 ---
 
 ## 16. Business Integrations
+
+### Model koneksi (gaya MCP)
+
+Semua integrasi diatur sebagai **koneksi** yang ditambahkan sendiri oleh pemilik, seperti server MCP.
+
+- Daftar koneksi mulai kosong. Tidak ada sistem yang tampil sebelum disambungkan, termasuk ARVEPoS dan ARVEMART.
+- Jenis koneksi: server MCP (misalnya GitHub atau server lain lewat Streamable HTTP) dan laporan bisnis baca-saja (ARVEPoS, ARVEMART).
+- Koneksi berjalan di server. Aplikasi dan dashboard hanya mengatur: tambah, matikan, hapus, dan atur tool.
+- Token disimpan di server (`.env`) dan tidak pernah dikembalikan oleh API.
+- Setiap tool bisa dimatikan satu per satu; tool yang mati tidak dikirim ke model.
+- Tool yang hanya membaca langsung jalan. Tool yang mengubah sesuatu selalu lewat approval pemilik.
+- API: `/api/v1/connections` (lihat docs/API_V1.md di repo arve-agent).
 
 Prioritas integrasi:
 
@@ -1223,7 +1235,7 @@ Jangan deploy jika:
 - Automations.
 - Approvals.
 - Usage.
-- Integrations.
+- Koneksi (Connections).
 - Audit logs.
 
 **Output:** Dashboard web lengkap untuk operasional internal.
