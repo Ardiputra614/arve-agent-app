@@ -1,4 +1,5 @@
 import 'package:arve_agent_app/api.dart';
+import 'package:arve_agent_app/files.dart';
 import 'package:arve_agent_app/screens/connections.dart';
 import 'package:arve_agent_app/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,5 +59,14 @@ void main() {
     expect(find.text('ABCD-1234'), findsOneWidget);
     expect(find.text('Buka GitHub'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('lampiran tampil seperti WhatsApp dengan tombol Simpan', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: FileBubble({'id': 1, 'name': 'ARVEPoS-1.5.34.apk', 'kind': 'apk', 'size': 31457280, 'saved': false}))));
+    expect(find.text('ARVEPoS-1.5.34.apk'), findsOneWidget);
+    expect(find.text('30.0 MB · ketuk untuk buka'), findsOneWidget);
+    expect(find.text('Simpan'), findsOneWidget);
+    expect(fmtSize(2048), '2 KB');
   });
 }

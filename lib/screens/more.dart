@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../files.dart';
 import '../ui.dart';
 import 'connections.dart';
 
@@ -14,6 +15,7 @@ class MoreScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = [
       (Icons.verified_user_outlined, 'Approvals', 'Aksi yang menunggu izinmu', const ApprovalsScreen() as Widget),
+      (Icons.folder_outlined, 'Dokumen', 'File yang kamu simpan dari chat', const DocumentsScreen()),
       (Icons.schedule, 'Automations', 'Tugas terjadwal', const AutomationsScreen()),
       (Icons.data_usage, 'Usage', 'Pemakaian token dan batas', const UsageScreen()),
       (Icons.hub_outlined, 'Koneksi', 'GitHub, server MCP, laporan bisnis', const ConnectionsScreen()),

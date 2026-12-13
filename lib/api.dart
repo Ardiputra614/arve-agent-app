@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -72,10 +73,10 @@ class Api {
 
   Uri _u(String path, [Map<String, String>? q]) => Uri.parse('$base/api/v1$path').replace(queryParameters: q);
 
-  Future<dynamic> _do(Future<http.Response> Function() call) async {
+  Future<dynamic> _do(Future<http.Response> Function() call, {Duration timeout = const Duration(seconds: 25)}) async {
     http.Response r;
     try {
-      r = await call().timeout(const Duration(seconds: 25));
+      r = await call().timeout(timeout);
     } on TimeoutException {
       throw ApiError(0, 'Server tidak menjawab. Periksa koneksi atau alamat server.');
     } catch (_) {
@@ -101,6 +102,31 @@ class Api {
   Future<dynamic> patch(String path, Map<String, dynamic> b) =>
       _do(() => _client.patch(_u(path), headers: _headers, body: jsonEncode(b)));
   Future<dynamic> delete(String path) => _do(() => _client.delete(_u(path), headers: _headers));
+
+  /// Unggah lampiran chat (base64 di JSON). Waktu tunggu lebih panjang karena file bisa besar.
+  Future<Map> upload(String name, Uint8List bytes, {int? conversationId}) async => await _do(
+      () => _client.post(_u('/files'),
+          headers: _headers,
+          body: jsonEncode({'name': name, 'data': base64Encode(bytes), 'conversation_id': ?conversationId})),
+      timeout: const Duration(minutes: 3)) as Map;
+
+  /// Isi file apa adanya (gambar, dokumen, APK) dari /files/{id}/content.
+  Future<Uint8List> bytes(String path) async {
+    http.Response r;
+    try {
+      r = await _client.get(_u(path), headers: {if (token != null) 'Authorization': 'Bearer $token'}).timeout(const Duration(minutes: 3));
+    } catch (_) {
+      throw ApiError(0, 'Tidak bisa mengunduh file. Periksa internet.');
+    }
+    if (r.statusCode >= 400) {
+      String msg = 'Gagal mengunduh (${r.statusCode})';
+      try {
+        msg = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['error']?.toString() ?? msg;
+      } catch (_) {}
+      throw ApiError(r.statusCode, msg);
+    }
+    return r.bodyBytes;
+  }
 
   Future<void> login(String server, String password, String device) async {
     base = normalize(server);
