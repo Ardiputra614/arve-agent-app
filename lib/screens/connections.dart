@@ -4,6 +4,63 @@ import '../api.dart';
 import '../ui.dart';
 import 'more.dart' show ReportScreen;
 
+/// Server sebelum versi 2.1.0 belum punya rute /connections.
+bool serverTooOld(Object e) => e is ApiError && e.code == 404 && e.message == 'rute tidak ada';
+
+const tooOldText = 'Server ARVE Agent masih versi lama dan belum mendukung Koneksi. Jalankan "sudo arve update" di server, lalu coba lagi.';
+
+/// Pilihan bawaan, dipakai bila server tidak mengirim daftar pilihan.
+const builtinTemplates = <Map<String, dynamic>>[
+  {
+    'id': 'github',
+    'type': 'mcp',
+    'title': 'GitHub',
+    'url': 'https://api.githubcopilot.com/mcp/',
+    'token_hint': 'Personal access token GitHub (github_pat_… atau ghp_…)',
+    'help': 'Repo, issue dan pull request. Aksi yang mengubah sesuatu tetap minta izin.',
+  },
+  {
+    'id': 'mcp',
+    'type': 'mcp',
+    'title': 'Server MCP lain',
+    'url': '',
+    'token_hint': 'Token atau API key (kosongkan bila tidak perlu)',
+    'help': 'Alamat Streamable HTTP, misalnya https://contoh.com/mcp.',
+  },
+  {
+    'id': 'arvepos',
+    'type': 'report',
+    'title': 'ARVEPoS',
+    'url': '',
+    'token_hint': 'Token baca-saja dari ARVEPoS',
+    'help': 'Laporan baca-saja. URL dasar endpoint agent di ARVEPoS, misalnya https://…/api/agent/v1.',
+  },
+  {
+    'id': 'arvemart',
+    'type': 'report',
+    'title': 'ARVEMART',
+    'url': '',
+    'token_hint': 'Token baca-saja dari ARVEMART',
+    'help': 'Laporan baca-saja. URL dasar endpoint agent di ARVEMART, misalnya https://…/api/agent/v1.',
+  },
+];
+
+class OldServerNotice extends StatelessWidget {
+  const OldServerNotice({super.key});
+  @override
+  Widget build(BuildContext context) => Card(
+        color: C.warn.withValues(alpha: 0.12),
+        child: const Padding(
+          padding: EdgeInsets.all(14),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.system_update_alt, color: C.warn),
+            SizedBox(width: 12),
+            Expanded(child: Text(tooOldText)),
+          ]),
+        ),
+      );
+}
+
 /// Koneksi gaya MCP: daftar mulai kosong, pemilik menambah sendiri. Semua koneksi berjalan di server.
 class ConnectionsScreen extends StatefulWidget {
   const ConnectionsScreen({super.key});
@@ -13,6 +70,7 @@ class ConnectionsScreen extends StatefulWidget {
 
 class _ConnectionsScreenState extends State<ConnectionsScreen> {
   final key = GlobalKey<LoaderState<List>>();
+  bool old = false;
 
   Future<void> add() async {
     final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const AddConnectionScreen()));
@@ -25,10 +83,21 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
         floatingActionButton: FloatingActionButton.extended(onPressed: add, icon: const Icon(Icons.add), label: const Text('Tambah')),
         body: Loader<List>(
           key: key,
-          load: () async => (await Api.instance.get('/connections') as Map)['items'] as List,
-          isEmpty: (l) => l.isEmpty,
+          load: () async {
+            try {
+              return ((await Api.instance.get('/connections') as Map)['items'] as List?) ?? [];
+            } catch (e) {
+              if (serverTooOld(e)) {
+                if (mounted) setState(() => old = true);
+                return [];
+              }
+              rethrow;
+            }
+          },
+          isEmpty: (l) => l.isEmpty && !old,
           emptyText: 'Belum ada koneksi.\nTekan Tambah untuk menyambungkan GitHub, server MCP lain, atau laporan ARVEPoS/ARVEMART.',
           builder: (context, l, reload) => ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 90), children: [
+            if (old) const OldServerNotice(),
             for (final c in l)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -72,7 +141,25 @@ class AddConnectionScreen extends StatefulWidget {
 class _AddConnectionScreenState extends State<AddConnectionScreen> {
   Map? tpl;
   final name = TextEditingController(), url = TextEditingController(), token = TextEditingController();
-  bool busy = false;
+  bool busy = false, loading = true, old = false;
+  List<Map> templates = builtinTemplates;
+
+  @override
+  void initState() {
+    super.initState();
+    loadTemplates();
+  }
+
+  /// Daftar pilihan dari server; bila gagal atau kosong, pilihan bawaan tetap tampil.
+  Future<void> loadTemplates() async {
+    try {
+      final l = ((await Api.instance.get('/connections/templates') as Map)['items'] as List?)?.whereType<Map>().toList();
+      if (l != null && l.isNotEmpty) templates = l;
+    } catch (e) {
+      old = serverTooOld(e);
+    }
+    if (mounted) setState(() => loading = false);
+  }
 
   void pick(Map t) {
     setState(() {
@@ -99,7 +186,7 @@ class _AddConnectionScreenState extends State<AddConnectionScreen> {
       toast(context, r['info'].toString().split('\n').first);
       Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) toast(context, e.toString());
+      if (mounted) toast(context, serverTooOld(e) ? tooOldText : e.toString());
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -109,23 +196,22 @@ class _AddConnectionScreenState extends State<AddConnectionScreen> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(tpl == null ? 'Tambah koneksi' : tpl!['title'].toString())),
         body: tpl == null
-            ? Loader<List>(
-                load: () async => (await Api.instance.get('/connections/templates') as Map)['items'] as List,
-                builder: (context, l, _) => ListView(padding: const EdgeInsets.all(16), children: [
-                  for (final t in l)
-                    Card(
-                      child: ListTile(
-                        leading: Icon(t['type'] == 'mcp' ? Icons.extension_outlined : Icons.bar_chart, color: C.accent),
-                        title: Text(t['title'].toString()),
-                        subtitle: Text(t['help'].toString(), style: const TextStyle(color: C.muted, fontSize: 12)),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => pick(t as Map),
-                      ),
+            ? ListView(padding: const EdgeInsets.all(16), children: [
+                if (loading) const LinearProgressIndicator(),
+                if (old) const OldServerNotice(),
+                for (final t in templates)
+                  Card(
+                    child: ListTile(
+                      leading: Icon(t['type'] == 'mcp' ? Icons.extension_outlined : Icons.bar_chart, color: C.accent),
+                      title: Text(t['title'].toString()),
+                      subtitle: Text((t['help'] ?? '').toString(), style: const TextStyle(color: C.muted, fontSize: 12)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => pick(t),
                     ),
-                ]),
-              )
+                  ),
+              ])
             : ListView(padding: const EdgeInsets.all(16), children: [
-                Text(tpl!['help'].toString(), style: const TextStyle(color: C.muted)),
+                Text((tpl!['help'] ?? '').toString(), style: const TextStyle(color: C.muted)),
                 const SizedBox(height: 16),
                 if (tpl!['type'] == 'mcp') ...[
                   TextField(controller: name, decoration: const InputDecoration(labelText: 'Nama', hintText: 'huruf kecil, mis. github')),
@@ -137,7 +223,7 @@ class _AddConnectionScreenState extends State<AddConnectionScreen> {
                   controller: token,
                   obscureText: true,
                   autocorrect: false,
-                  decoration: InputDecoration(labelText: 'Token', helperText: tpl!['token_hint'].toString(), helperMaxLines: 2),
+                  decoration: InputDecoration(labelText: 'Token', helperText: (tpl!['token_hint'] ?? '').toString(), helperMaxLines: 2),
                 ),
                 const SizedBox(height: 8),
                 const Text('Token disimpan di server, bukan di HP ini.', style: TextStyle(color: C.muted, fontSize: 12)),
