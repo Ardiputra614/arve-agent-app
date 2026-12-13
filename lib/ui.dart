@@ -298,3 +298,40 @@ Future<bool> confirmDialog(BuildContext context, String title, String body, {Str
   );
   return r ?? false;
 }
+
+/// Logo ARVE Agent: huruf A bergradien dengan titik inti (sama dengan ikon aplikasi).
+class ArveLogo extends StatelessWidget {
+  final double size;
+  final bool background;
+  const ArveLogo({super.key, this.size = 48, this.background = true});
+  @override
+  Widget build(BuildContext context) => SizedBox.square(dimension: size, child: CustomPaint(painter: _LogoPainter(background)));
+}
+
+class _LogoPainter extends CustomPainter {
+  final bool background;
+  _LogoPainter(this.background);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final u = s.width / 100;
+    Offset p(double x, double y) => Offset(x * u, y * u);
+    if (background) {
+      final r = RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(22 * u));
+      canvas.drawRRect(r, Paint()..color = C.bg);
+      canvas.drawRRect(r.deflate(0.6 * u), Paint()..style = PaintingStyle.stroke..strokeWidth = 1.2 * u..color = C.border);
+    }
+    final path = Path()..moveTo(30 * u, 74 * u)..lineTo(50 * u, 26 * u)..lineTo(70 * u, 74 * u);
+    canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 9 * u
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..shader = const LinearGradient(colors: [C.accent, C.accent2]).createShader(Rect.fromPoints(p(30, 74), p(70, 26))));
+    canvas.drawCircle(p(50, 58), 6.5 * u, Paint()..color = const Color(0xFFF1F5FF));
+  }
+
+  @override
+  bool shouldRepaint(covariant _LogoPainter old) => old.background != background;
+}

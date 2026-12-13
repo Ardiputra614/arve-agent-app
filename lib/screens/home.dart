@@ -52,7 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
           final active = s['emergency'] != null;
           return ListView(padding: const EdgeInsets.all(16), children: [
             Row(children: [
-              ShaderMask(shaderCallback: (r) => C.gradient.createShader(r), child: const Icon(Icons.change_history_rounded, color: Colors.white, size: 30)),
+              const ArveLogo(size: 34),
               const SizedBox(width: 10),
               const Expanded(child: Text('ARVE AGENT', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
               IconButton(tooltip: 'Persetujuan', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ApprovalsScreen())),

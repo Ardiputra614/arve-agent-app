@@ -2,6 +2,9 @@
 
 Aplikasi Android (Flutter) untuk mengendalikan server ARVE Agent pribadi lewat API v1.
 
+## Logo
+Sumber logo ada di `assets/brand/arve-agent.svg`. Ikon peluncur Android (biasa dan adaptif) dan layar pembuka memakai logo yang sama.
+
 ## Fitur
 - Login ke server sendiri (alamat bebas, tidak ada domain bawaan). Token disimpan di penyimpanan aman perangkat.
 - Home: ringkasan tugas, persetujuan, pemakaian 14 hari, tombol emergency stop.

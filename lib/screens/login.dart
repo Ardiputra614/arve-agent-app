@@ -42,12 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(24), children: [
           const SizedBox(height: 48),
-          Center(
-            child: ShaderMask(
-              shaderCallback: (r) => C.gradient.createShader(r),
-              child: const Icon(Icons.change_history_rounded, size: 84, color: Colors.white),
-            ),
-          ),
+          const Center(child: ArveLogo(size: 96)),
           const SizedBox(height: 12),
           const Center(child: Text('ARVE AGENT', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: 1))),
           const Center(child: Text('Masuk ke agent milikmu', style: TextStyle(color: C.muted))),
