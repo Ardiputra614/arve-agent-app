@@ -25,4 +25,10 @@ void main() {
     await tester.tap(find.text('Coba lagi'));
     expect(tried, 1);
   });
+
+  testWidgets('logo tergambar', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: arveTheme(), home: const Scaffold(body: Center(child: ArveLogo(size: 64)))));
+    expect(find.byType(ArveLogo), findsOneWidget);
+    expect(tester.getSize(find.byType(ArveLogo)), const Size(64, 64));
+  });
 }
