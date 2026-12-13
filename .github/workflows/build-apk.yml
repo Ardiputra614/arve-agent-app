@@ -1,0 +1,56 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: stable
+          cache: true
+      - name: Dependensi
+        run: flutter pub get
+      - name: Analisis
+        run: flutter analyze
+      - name: Tes
+        run: flutter test
+      - name: Siapkan kunci rilis (opsional)
+        env:
+          KEYSTORE_B64: ${{ secrets.ARVE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ARVE_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Kunci rilis dari secret dipakai."
+          else
+            echo "Secret ARVE_KEYSTORE_BASE64 kosong, APK ditandatangani kunci debug."
+          fi
+      - name: Build APK rilis
+        env:
+          ARVE_KEYSTORE_PASSWORD: ${{ secrets.ARVE_KEYSTORE_PASSWORD }}
+          ARVE_KEY_ALIAS: ${{ secrets.ARVE_KEY_ALIAS }}
+          ARVE_KEY_PASSWORD: ${{ secrets.ARVE_KEY_PASSWORD }}
+        run: flutter build apk --release
+      - name: Beri nama file
+        run: cp build/app/outputs/flutter-apk/app-release.apk "arve-agent-$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1).apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arve-agent-apk
+          path: arve-agent-*.apk
+          retention-days: 90
