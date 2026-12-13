@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
 import '../api.dart';
 import '../ui.dart';
@@ -28,9 +29,54 @@ class _ChatScreenState extends State<ChatScreen> {
   String mode = 'agent';
   StreamSubscription<StreamEvent>? sub;
   String? working;
+  final stt = SpeechToText();
+  bool sttReady = false, listening = false;
+  String? sttLocale;
+
+  /// Mic ke teks: suara diubah menjadi teks di kotak pesan (bahasa Indonesia bila tersedia di HP).
+  Future<void> mic() async {
+    if (listening) {
+      await stt.stop();
+      setState(() => listening = false);
+      return;
+    }
+    if (!sttReady) {
+      sttReady = await stt.initialize(
+        onStatus: (st) {
+          if ((st == 'done' || st == 'notListening') && mounted) setState(() => listening = false);
+        },
+        onError: (e) {
+          if (mounted) setState(() => listening = false);
+        },
+      );
+      if (!sttReady) {
+        if (mounted) toast(context, 'Mic tidak bisa dipakai. Izinkan mikrofon untuk ARVE Agent dan pastikan Google Speech tersedia di HP.');
+        return;
+      }
+      final locales = await stt.locales();
+      sttLocale = locales.where((l) => l.localeId.toLowerCase().startsWith('id')).map((l) => l.localeId).firstOrNull;
+    }
+    final base = input.text.trim();
+    setState(() => listening = true);
+    await stt.listen(
+      listenOptions: SpeechListenOptions(
+        localeId: sttLocale,
+        listenFor: const Duration(minutes: 2),
+        pauseFor: const Duration(seconds: 5),
+        partialResults: true,
+        listenMode: ListenMode.dictation,
+        cancelOnError: true,
+      ),
+      onResult: (r) {
+        final t = base.isEmpty ? r.recognizedWords : '$base ${r.recognizedWords}';
+        input.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+      },
+    );
+  }
 
   @override
   void dispose() {
+    stt.cancel();
     sub?.cancel();
     super.dispose();
   }
@@ -277,7 +323,15 @@ class _ChatScreenState extends State<ChatScreen> {
                 minLines: 1,
                 maxLines: 5,
                 textInputAction: TextInputAction.newline,
-                decoration: const InputDecoration(hintText: 'Ketik pesan…', contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12)),
+                decoration: InputDecoration(
+                  hintText: listening ? 'Mendengarkan…' : 'Ketik pesan…',
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  suffixIcon: IconButton(
+                    tooltip: listening ? 'Berhenti mendengarkan' : 'Bicara',
+                    onPressed: mic,
+                    icon: Icon(listening ? Icons.stop_circle : Icons.mic_none, color: listening ? C.bad : C.muted),
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 8),
