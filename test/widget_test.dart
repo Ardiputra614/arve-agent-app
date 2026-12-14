@@ -38,8 +38,11 @@ void main() {
     Api.instance.base = 'http://127.0.0.1:1';
     await tester.pumpWidget(MaterialApp(theme: arveTheme(), home: const AddConnectionScreen()));
     await tester.pumpAndSettle();
-    for (final n in ['GitHub', 'Server MCP lain', 'ARVEPoS', 'ARVEMART']) {
+    for (final n in ['GitHub', 'Server MCP lain']) {
       expect(find.text(n), findsOneWidget);
+    }
+    for (final n in ['ARVEPoS', 'ARVEMART']) {
+      expect(find.text(n), findsNothing);
     }
     await tester.tap(find.text('GitHub'));
     await tester.pump();

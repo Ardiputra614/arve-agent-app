@@ -11,15 +11,15 @@ Sumber logo ada di `assets/brand/arve-agent.svg`. Ikon peluncur Android (biasa d
 - Chat dengan agent atau CEO, jawaban mengalir langsung (SSE), kartu persetujuan di dalam chat, tombol Stop.
 - Tasks: filter, cari, detail, linimasa, batalkan.
 - Agents: daftar dan ubah instruksi peran.
-- Lainnya: Approvals, Automations, Usage, Koneksi (server MCP seperti GitHub dan laporan ARVEPoS/ARVEMART, mulai kosong dan ditambah sendiri), Audit logs, Settings (batas token, model hemat/kuat, perangkat login, info server, keluar).
+- Lainnya: Approvals, Automations, Usage, Koneksi (GitHub dan server MCP lain, mulai kosong dan ditambah sendiri), Audit logs, Settings (batas token, model hemat/kuat, perangkat login, info server, keluar).
 
 ## Mengunduh APK
 Setiap push ke `main` membangun APK lewat GitHub Actions (workflow **Build APK**).
 Buka tab Actions, pilih run terakhir yang hijau, unduh artifact `arve-agent-apk`.
 
-APK ditandatangani kunci debug kecuali secret berikut diisi di repo:
+APK ditandatangani kunci debug tetap (`android/app/debug.keystore`), jadi APK baru bisa dipasang menimpa yang lama. Kunci rilis dipakai bila secret berikut diisi di repo:
 `ARVE_KEYSTORE_BASE64` (file .jks dalam base64), `ARVE_KEYSTORE_PASSWORD`, `ARVE_KEY_ALIAS`, `ARVE_KEY_PASSWORD`.
-Jangan pernah commit file kunci.
+Jangan pernah commit file kunci rilis.
 
 ## Pengembangan
 ```

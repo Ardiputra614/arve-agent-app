@@ -32,22 +32,6 @@ const builtinTemplates = <Map<String, dynamic>>[
     'token_hint': 'Token atau API key (kosongkan bila tidak perlu)',
     'help': 'Alamat Streamable HTTP, misalnya https://contoh.com/mcp.',
   },
-  {
-    'id': 'arvepos',
-    'type': 'report',
-    'title': 'ARVEPoS',
-    'url': '',
-    'token_hint': 'Token baca-saja dari ARVEPoS',
-    'help': 'Laporan baca-saja. URL dasar endpoint agent di ARVEPoS, misalnya https://…/api/agent/v1.',
-  },
-  {
-    'id': 'arvemart',
-    'type': 'report',
-    'title': 'ARVEMART',
-    'url': '',
-    'token_hint': 'Token baca-saja dari ARVEMART',
-    'help': 'Laporan baca-saja. URL dasar endpoint agent di ARVEMART, misalnya https://…/api/agent/v1.',
-  },
 ];
 
 class OldServerNotice extends StatelessWidget {
@@ -100,7 +84,7 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
             }
           },
           isEmpty: (l) => l.isEmpty && !old,
-          emptyText: 'Belum ada koneksi.\nTekan Tambah untuk menyambungkan GitHub, server MCP lain, atau laporan ARVEPoS/ARVEMART.',
+          emptyText: 'Belum ada koneksi.\nTekan Tambah untuk menyambungkan GitHub atau server MCP lain.',
           builder: (context, l, reload) => ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 90), children: [
             if (old) const OldServerNotice(),
             for (final c in l)
@@ -158,7 +142,7 @@ class _AddConnectionScreenState extends State<AddConnectionScreen> {
   /// Daftar pilihan dari server; bila gagal atau kosong, pilihan bawaan tetap tampil.
   Future<void> loadTemplates() async {
     try {
-      final l = ((await Api.instance.get('/connections/templates') as Map)['items'] as List?)?.whereType<Map>().toList();
+      final l = ((await Api.instance.get('/connections/templates') as Map)['items'] as List?)?.whereType<Map>().where((t) => t['type'] != 'report').toList();
       if (l != null && l.isNotEmpty) templates = l;
     } catch (e) {
       old = serverTooOld(e);

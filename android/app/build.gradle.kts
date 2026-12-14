@@ -4,7 +4,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Kunci rilis opsional dari variabel lingkungan (secret GitHub Actions). Tanpa itu, kunci debug dipakai.
+// Kunci rilis opsional dari variabel lingkungan (secret GitHub Actions). Tanpa itu, kunci debug tetap
+// (android/app/debug.keystore) dipakai, supaya setiap build bisa dipasang menimpa versi sebelumnya.
 val releaseStore = System.getenv("ARVE_KEYSTORE_PATH")?.takeIf { file(it).exists() }
 
 android {
@@ -32,6 +33,12 @@ android {
     }
 
     signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (releaseStore != null) {
             create("release") {
                 storeFile = file(releaseStore)
