@@ -8,6 +8,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 import '../api.dart';
 import '../files.dart';
+import '../markdown.dart';
 import '../ui.dart';
 
 class _Msg {
@@ -476,7 +477,8 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           for (final f in m.files) FileBubble(f, mine: me),
-          if (m.text.isNotEmpty) SelectableText(m.text, style: TextStyle(color: me ? Colors.white : C.text)),
+          if (m.text.isNotEmpty)
+            me ? SelectableText(m.text, style: const TextStyle(color: Colors.white)) : MarkdownText(m.text, style: const TextStyle(color: C.text)),
         ]),
       ),
     );

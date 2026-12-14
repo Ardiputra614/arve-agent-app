@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../markdown.dart';
 import '../ui.dart';
 import 'chat.dart';
 import 'more.dart';
@@ -157,7 +158,7 @@ class TaskDetail extends StatelessWidget {
               if (['running', 'planning'].contains(t['status'])) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator(minHeight: 4)),
               if ((t['detail'] ?? '').toString().isNotEmpty) ...[const SectionTitle('Detail'), SelectableText(t['detail'].toString())],
               const SectionTitle('Hasil'),
-              Card(child: Padding(padding: const EdgeInsets.all(14), child: SelectableText((t['result'] ?? '').toString().isEmpty ? 'Belum ada hasil.' : t['result'].toString()))),
+              Card(child: Padding(padding: const EdgeInsets.all(14), child: MarkdownText((t['result'] ?? '').toString().isEmpty ? 'Belum ada hasil.' : t['result'].toString()))),
               const SectionTitle('Pemakaian'),
               Row(children: [
                 Expanded(child: StatCard(Icons.call_received, fmtNum(u['tokens_in']), 'Token masuk')),
