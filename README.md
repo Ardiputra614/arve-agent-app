@@ -8,8 +8,8 @@ Sumber logo ada di `assets/brand/arve-agent.svg`. Ikon peluncur Android (biasa d
 ## Fitur
 - Login ke server sendiri (alamat bebas, tidak ada domain bawaan). Token disimpan di penyimpanan aman perangkat.
 - Home: ringkasan tugas, persetujuan, pemakaian 14 hari, tombol emergency stop.
-- Chat dengan agent atau CEO, jawaban mengalir langsung (SSE), kartu persetujuan di dalam chat, tombol Stop.
-- Tasks: filter, cari, detail, linimasa, batalkan.
+- Chat dengan agent atau CEO, jawaban mengalir langsung (SSE), kartu persetujuan di dalam chat, tombol Stop. Jawaban agent tampil rapi dari markdown: **tebal**, *miring*, judul, daftar, `kode`, blok kode, dan tautan yang bisa diketuk.
+- Tasks: filter, cari, detail (hasil tugas juga tampil dari markdown), linimasa, batalkan.
 - Agents: daftar dan ubah instruksi peran.
 - Lainnya: Approvals, Automations, Usage, Koneksi (GitHub dan server MCP lain, mulai kosong dan ditambah sendiri), Audit logs, Settings (batas token, model hemat/kuat, perangkat login, info server, keluar).
 
