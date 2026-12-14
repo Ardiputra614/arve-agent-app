@@ -1,5 +1,6 @@
 import 'package:arve_agent_app/api.dart';
 import 'package:arve_agent_app/files.dart';
+import 'package:arve_agent_app/markdown.dart';
 import 'package:arve_agent_app/screens/connections.dart';
 import 'package:arve_agent_app/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,5 +72,34 @@ void main() {
     expect(find.text('30.0 MB · ketuk untuk buka'), findsOneWidget);
     expect(find.text('Simpan'), findsOneWidget);
     expect(fmtSize(2048), '2 KB');
+  });
+
+  test('markdown jadi teks bergaya, tanda bintang hilang', () {
+    const base = TextStyle(fontSize: 14);
+    final spans = markdownSpans('## Ringkasan\n**Penjualan** naik *10%*\n- pakai `arve update`\n[Panel](https://contoh.com)', base);
+    final root = TextSpan(children: spans);
+    expect(root.toPlainText(), 'Ringkasan\nPenjualan naik 10%\n•  pakai arve update\nPanel');
+    final flat = <TextSpan>[];
+    root.visitChildren((s) {
+      if (s is TextSpan && s.text != null) flat.add(s);
+      return true;
+    });
+    TextStyle? styleOf(String t) => flat.firstWhere((s) => s.text == t).style;
+    expect(styleOf('Penjualan')?.fontWeight, FontWeight.w700);
+    expect(styleOf('Ringkasan')?.fontWeight, FontWeight.w700);
+    expect(styleOf('10%')?.fontStyle, FontStyle.italic);
+    expect(styleOf('arve update')?.fontFamily, 'monospace');
+    expect(styleOf('Panel')?.decoration, TextDecoration.underline);
+  });
+
+  test('bintang biasa dan nama_file tetap utuh', () {
+    final t = TextSpan(children: markdownSpans('2 * 3 = 6, file nama_file_ku.py', const TextStyle())).toPlainText();
+    expect(t, '2 * 3 = 6, file nama_file_ku.py');
+  });
+
+  testWidgets('jawaban agent tampil tanpa tanda bintang', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: MarkdownText('Halo **dunia**'))));
+    expect(find.text('Halo dunia', findRichText: true), findsOneWidget);
+    expect(find.textContaining('**', findRichText: true), findsNothing);
   });
 }
