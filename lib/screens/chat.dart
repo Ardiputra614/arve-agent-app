@@ -53,6 +53,11 @@ class _ChatScreenState extends State<ChatScreen> {
   bool sending = false;
   final pending = <_Pending>[];
 
+  /// Tugas latar belakang percakapan ini. Chat tetap bisa dipakai selama tugas berjalan; hasilnya masuk sebagai pesan baru.
+  List<Map> bg = [];
+  int lastId = 0;
+  Timer? bgTimer;
+
   @override
   void initState() {
     super.initState();
@@ -117,6 +122,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void dispose() {
     stt.cancel();
     sub?.cancel();
+    bgTimer?.cancel();
     super.dispose();
   }
 
@@ -132,7 +138,10 @@ class _ChatScreenState extends State<ChatScreen> {
       sub?.cancel();
       sub = null;
       final active = d['active_task_id'] as int?;
+      final items = m['items'] as List;
       setState(() {
+        bg = [for (final b in (d['background'] as List? ?? [])) b as Map];
+        lastId = items.isEmpty ? 0 : items.last['id'] as int;
         conv = c['id'] as int;
         mode = (d['mode'] ?? 'agent').toString();
         task = active;
@@ -146,6 +155,7 @@ class _ChatScreenState extends State<ChatScreen> {
       });
       remember();
       if (active != null) listen(active);
+      watchBg();
       toEnd();
     } on ApiError catch (e) {
       if (e.code == 404) {
@@ -161,7 +171,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void newConv() {
     sub?.cancel();
+    bgTimer?.cancel();
     setState(() {
+      bgTimer = null;
+      bg = [];
+      lastId = 0;
       sub = null;
       conv = null;
       task = null;
@@ -361,7 +375,105 @@ class _ChatScreenState extends State<ChatScreen> {
     working = null;
     sub?.cancel();
     sub = null;
+    // jawaban barusan mungkin memulai tugas latar belakang
+    Future.microtask(pollBg);
   }
+
+  /// Cek tugas latar belakang tiap 4 detik selama masih ada yang berjalan atau antre.
+  void watchBg() {
+    bgTimer?.cancel();
+    bgTimer = bg.isEmpty ? null : Timer.periodic(const Duration(seconds: 4), (_) => pollBg());
+  }
+
+  Future<void> pollBg() async {
+    final id = conv;
+    if (id == null) return;
+    try {
+      final d = await Api.instance.get('/conversations/$id') as Map;
+      final m = await Api.instance.get('/conversations/$id/messages', {'after': '$lastId'}) as Map;
+      if (!mounted || conv != id) return;
+      final wasEmpty = bg.isEmpty;
+      setState(() {
+        bg = [for (final b in (d['background'] as List? ?? [])) b as Map];
+        for (final x in m['items'] as List) {
+          final xid = x['id'] as int;
+          if (xid > lastId) lastId = xid;
+          final meta = x['meta'] as Map? ?? {};
+          // pesan chat biasa sudah tampil lewat stream; yang diambil di sini hanya hasil tugas latar belakang
+          if (meta['background'] == true && x['role'] == 'assistant') {
+            msgs.add(_Msg('assistant', x['content'] as String, files: [for (final f in (meta['files'] as List? ?? [])) f as Map]));
+            toEnd();
+          }
+        }
+      });
+      if (wasEmpty != bg.isEmpty || bgTimer == null) watchBg();
+    } catch (_) {} // jaringan putus: coba lagi di putaran berikutnya
+  }
+
+  Future<void> steerBg(Map b) async {
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: C.elevated,
+        title: Text('Arahkan tugas #${b['id']}'),
+        content: TextField(
+            controller: note,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 5,
+            decoration: const InputDecoration(hintText: 'Mis. fokus ke harga saja')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Kirim')),
+        ],
+      ),
+    );
+    if (ok != true || note.text.trim().isEmpty) return;
+    try {
+      final r = await Api.instance.post('/background/${b['id']}/note', {'text': note.text.trim()}) as Map;
+      if (mounted) toast(context, (r['info'] ?? 'Terkirim').toString());
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    }
+  }
+
+  Future<void> stopBg(Map b) async {
+    if (!await confirmDialog(context, 'Hentikan tugas #${b['id']}?', (b['title'] ?? '-').toString(), ok: 'Hentikan', danger: true)) return;
+    try {
+      await Api.instance.post('/background/${b['id']}/cancel', {'reason': 'dihentikan dari aplikasi'});
+      await pollBg();
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    }
+  }
+
+  String bgStatus(Map b) {
+    if (b['running'] == true) {
+      final last = (b['last_tool'] ?? '').toString();
+      return 'Berjalan · langkah ${b['steps'] ?? 0}${last.isEmpty ? '' : ' · $last'}';
+    }
+    if (b['status'] == 'approval_required') return 'Menunggu izinmu';
+    return 'Antre ke-${b['queue_position'] ?? '?'}';
+  }
+
+  Widget bgCard(Map b) => Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+          child: Row(children: [
+            Icon(b['running'] == true ? Icons.autorenew : Icons.schedule, color: C.accent, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('#${b['id']} ${b['title'] ?? '-'}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(bgStatus(b), style: const TextStyle(color: C.muted, fontSize: 12)),
+              ]),
+            ),
+            IconButton(tooltip: 'Arahkan', onPressed: () => steerBg(b), icon: const Icon(Icons.edit_note, color: C.muted)),
+            IconButton(tooltip: 'Hentikan', onPressed: () => stopBg(b), icon: const Icon(Icons.stop_circle_outlined, color: C.bad)),
+          ]),
+        ),
+      );
 
   Future<void> stop() async {
     final id = task;
@@ -512,6 +624,11 @@ class _ChatScreenState extends State<ChatScreen> {
               ? const StateView(icon: Icons.forum_outlined, title: 'Mulai percakapan', detail: 'Tulis perintah, misalnya: ringkas penjualan minggu ini.')
               : ListView(controller: scroll, padding: const EdgeInsets.symmetric(horizontal: 16), children: [for (final m in msgs) bubble(m)]),
         ),
+        if (bg.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(children: [for (final b in bg) bgCard(b)]),
+          ),
         if (working != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
