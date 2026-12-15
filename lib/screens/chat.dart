@@ -43,10 +43,13 @@ class _ChatScreenState extends State<ChatScreen> {
   final input = TextEditingController();
   final scroll = ScrollController();
   final msgs = <_Msg>[];
-  int? conv, task;
+  int? conv;
   String mode = 'agent';
-  StreamSubscription<StreamEvent>? sub;
-  String? working;
+
+  /// Setiap pesan dikerjakan di latar belakang dengan stream-nya sendiri, jadi chat tidak pernah dikunci:
+  /// pesan berikutnya boleh dikirim kapan saja dan beberapa jawaban bisa berjalan bersamaan.
+  final subs = <int, StreamSubscription<StreamEvent>>{};
+  final working = <int, String>{};
   final stt = SpeechToText();
   bool sttReady = false, listening = false;
   String? sttLocale;
@@ -121,7 +124,9 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     stt.cancel();
-    sub?.cancel();
+    for (final s in subs.values) {
+      s.cancel();
+    }
     bgTimer?.cancel();
     super.dispose();
   }
@@ -135,17 +140,19 @@ class _ChatScreenState extends State<ChatScreen> {
       final d = await Api.instance.get('/conversations/${c['id']}') as Map;
       final m = await Api.instance.get('/conversations/${c['id']}/messages') as Map;
       if (!mounted) return;
-      sub?.cancel();
-      sub = null;
-      final active = d['active_task_id'] as int?;
+      stopListening();
+      final active = [
+        for (final t in (d['active_task_ids'] as List? ?? [if (d['active_task_id'] != null) d['active_task_id']])) t as int
+      ];
       final items = m['items'] as List;
       setState(() {
         bg = [for (final b in (d['background'] as List? ?? [])) b as Map];
         lastId = items.isEmpty ? 0 : items.last['id'] as int;
         conv = c['id'] as int;
         mode = (d['mode'] ?? 'agent').toString();
-        task = active;
-        working = active == null ? null : (d['active_status'] == 'approval_required' ? 'Menunggu izinmu' : 'Sedang bekerja…');
+        for (final t in active) {
+          working[t] = 'Sedang bekerja…';
+        }
         msgs
           ..clear()
           ..addAll([
@@ -154,7 +161,9 @@ class _ChatScreenState extends State<ChatScreen> {
           ]);
       });
       remember();
-      if (active != null) listen(active);
+      for (final t in active) {
+        listen(t);
+      }
       watchBg();
       toEnd();
     } on ApiError catch (e) {
@@ -169,17 +178,22 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  void stopListening() {
+    for (final s in subs.values) {
+      s.cancel();
+    }
+    subs.clear();
+    working.clear();
+  }
+
   void newConv() {
-    sub?.cancel();
     bgTimer?.cancel();
     setState(() {
+      stopListening();
       bgTimer = null;
       bg = [];
       lastId = 0;
-      sub = null;
       conv = null;
-      task = null;
-      working = null;
       msgs.clear();
     });
     remember();
@@ -282,11 +296,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> send() async {
     final t = input.text.trim();
-    if ((t.isEmpty && pending.isEmpty) || task != null || sending) return;
-    setState(() {
-      sending = true;
-      if (pending.isNotEmpty) working = 'Mengunggah lampiran…';
-    });
+    if ((t.isEmpty && pending.isEmpty) || sending) return;
+    setState(() => sending = true);
     try {
       final up = <Map>[];
       for (final p in List.of(pending)) {
@@ -299,21 +310,18 @@ class _ChatScreenState extends State<ChatScreen> {
         if (up.isNotEmpty) 'files': [for (final f in up) f['id']],
       }) as Map;
       input.clear();
+      final id = r['task_id'] as int;
       setState(() {
         conv = r['conversation_id'] as int;
-        task = r['task_id'] as int;
-        working = 'Sedang bekerja…';
+        working[id] = 'Sedang bekerja…';
         msgs.add(_Msg('user', t, files: up));
         pending.clear();
       });
       remember();
       toEnd();
-      listen(task!);
+      listen(id);
     } catch (e) {
-      if (mounted) {
-        toast(context, e.toString());
-        if (task == null) setState(() => working = null);
-      }
+      if (mounted) toast(context, e.toString());
     } finally {
       if (mounted) setState(() => sending = false);
     }
@@ -321,8 +329,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// Juga dipakai untuk menyambung ulang ke tugas yang sedang berjalan: event lama diputar ulang dari awal.
   void listen(int id) {
+    if (subs.containsKey(id)) return;
     _Msg? answer;
-    sub = Api.instance.stream(id).listen((e) {
+    subs[id] = Api.instance.stream(id).listen((e) {
       if (!mounted) return;
       setState(() {
         switch (e.event) {
@@ -330,7 +339,10 @@ class _ChatScreenState extends State<ChatScreen> {
             answer ??= (msgs..add(_Msg('assistant', ''))).last;
             answer!.text = e.data['text'] ?? '';
           case 'tool.result':
-            working = '🔧 ${e.data['role'] != null ? '${e.data['role']} › ' : ''}${e.data['tool']}';
+            working[id] = '🔧 ${e.data['role'] != null ? '${e.data['role']} › ' : ''}${e.data['tool']}';
+          case 'info':
+            final info = (e.data['text'] ?? '').toString();
+            if (info.startsWith('Antre')) working[id] = '🕒 Antre, chat tetap bisa dipakai';
           case 'file':
             final f = Map.of(e.data['file'] as Map);
             msgs.add(_Msg('assistant', '', files: [f]));
@@ -339,10 +351,10 @@ class _ChatScreenState extends State<ChatScreen> {
           case 'agent.completed':
             msgs.add(_Msg('ev', '✓ ${e.data['agent']} selesai'));
           case 'approval.required':
-            msgs.add(_Msg('ask', e.data['what'] ?? '', ask: e.data));
-            working = 'Menunggu izinmu';
+            msgs.add(_Msg('ask', e.data['what'] ?? '', ask: {'task_id': id, ...e.data}));
+            working[id] = 'Menunggu izinmu';
           case 'task.status':
-            if (e.data['status'] == 'running') working = 'Sedang bekerja…';
+            if (e.data['status'] == 'running') working[id] = e.data['side'] == true ? 'Membalas…' : 'Sedang bekerja…';
             final aid = e.data['approval'];
             if (aid != null) {
               for (final m in msgs) {
@@ -354,10 +366,10 @@ class _ChatScreenState extends State<ChatScreen> {
           case 'task.completed':
             answer ??= (msgs..add(_Msg('assistant', ''))).last;
             answer!.text = e.data['text'] ?? answer!.text;
-            finish();
+            finish(id);
           case 'task.failed':
             msgs.add(_Msg('assistant', '⚠️ ${e.data['error'] ?? 'Gagal'}'));
-            finish();
+            finish(id);
         }
       });
       toEnd();
@@ -365,16 +377,14 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!mounted) return;
       setState(() {
         msgs.add(_Msg('ev', 'Koneksi terputus: $e. Status tugas bisa dilihat di Tasks.'));
-        finish();
+        finish(id);
       });
     });
   }
 
-  void finish() {
-    task = null;
-    working = null;
-    sub?.cancel();
-    sub = null;
+  void finish(int id) {
+    working.remove(id);
+    subs.remove(id)?.cancel();
     // jawaban barusan mungkin memulai tugas latar belakang
     Future.microtask(pollBg);
   }
@@ -475,12 +485,10 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       );
 
-  Future<void> stop() async {
-    final id = task;
-    if (id == null) return;
+  Future<void> stop(int id) async {
     try {
       await Api.instance.post('/tasks/$id/cancel', {'reason': 'dihentikan dari aplikasi'});
-      setState(() => working = 'Menghentikan…');
+      if (mounted && working.containsKey(id)) setState(() => working[id] = 'Menghentikan…');
     } catch (e) {
       if (mounted) toast(context, e.toString());
     }
@@ -624,22 +632,25 @@ class _ChatScreenState extends State<ChatScreen> {
               ? const StateView(icon: Icons.forum_outlined, title: 'Mulai percakapan', detail: 'Tulis perintah, misalnya: ringkas penjualan minggu ini.')
               : ListView(controller: scroll, padding: const EdgeInsets.symmetric(horizontal: 16), children: [for (final m in msgs) bubble(m)]),
         ),
-        if (bg.isNotEmpty)
+        // pekerjaan dari server yang tidak sedang diikuti di layar ini (tugas latar belakang, atau dari dashboard)
+        if (bg.any((b) => !working.containsKey(b['id'])))
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(children: [for (final b in bg) bgCard(b)]),
+            child: Column(children: [for (final b in bg) if (!working.containsKey(b['id'])) bgCard(b)]),
           ),
-        if (working != null)
+        // pesan yang sedang dikerjakan: bisa diarahkan atau dihentikan, dan chat tetap terbuka
+        for (final w in working.entries)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
             child: Card(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+                padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
                 child: Row(children: [
                   const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
                   const SizedBox(width: 12),
-                  Expanded(child: Text(working!, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  TextButton.icon(onPressed: stop, icon: const Icon(Icons.stop_circle_outlined, color: C.bad), label: const Text('Stop', style: TextStyle(color: C.bad))),
+                  Expanded(child: Text(w.value, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  IconButton(tooltip: 'Arahkan', onPressed: () => steerBg({'id': w.key}), icon: const Icon(Icons.edit_note, color: C.muted)),
+                  IconButton(tooltip: 'Hentikan', onPressed: () => stop(w.key), icon: const Icon(Icons.stop_circle_outlined, color: C.bad)),
                 ]),
               ),
             ),
@@ -685,7 +696,7 @@ class _ChatScreenState extends State<ChatScreen> {
             const SizedBox(width: 8),
             Container(
               decoration: const BoxDecoration(gradient: C.gradient, shape: BoxShape.circle),
-              child: IconButton(onPressed: task == null && !sending ? send : null, icon: const Icon(Icons.send_rounded, color: Colors.white), iconSize: 24, padding: const EdgeInsets.all(12)),
+              child: IconButton(onPressed: sending ? null : send, icon: const Icon(Icons.send_rounded, color: Colors.white), iconSize: 24, padding: const EdgeInsets.all(12)),
             ),
           ]),
         ),
