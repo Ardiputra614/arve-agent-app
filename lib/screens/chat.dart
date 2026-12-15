@@ -62,7 +62,50 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     restore();
+    loadFree();
   }
+
+  /// Mode bebas: semua tindakan jalan tanpa minta izin, kecuali batas keras.
+  Map? free;
+
+  Future<void> loadFree() async {
+    try {
+      final f = await Api.instance.get('/rules/free-mode') as Map;
+      if (mounted) setState(() => free = f);
+    } catch (_) {} // server lama tanpa mode bebas: abaikan
+  }
+
+  Future<void> freeMenu() async {
+    final on = free?['on'] == true;
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: C.surface,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(
+            title: Text('Mode bebas', style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text('Agent menjalankan semua tindakan tanpa minta izin. Batas keras (hapus data, uang, keamanan akun) tetap ditanya.',
+                style: TextStyle(color: C.muted)),
+          ),
+          if (on) ListTile(leading: const Icon(Icons.power_settings_new, color: C.bad), title: const Text('Matikan'), onTap: () => Navigator.pop(c, 'off')),
+          ListTile(leading: const Icon(Icons.timer_outlined), title: const Text('10 menit'), onTap: () => Navigator.pop(c, '10')),
+          ListTile(leading: const Icon(Icons.timer_outlined), title: const Text('1 jam'), onTap: () => Navigator.pop(c, '60')),
+          ListTile(leading: const Icon(Icons.all_inclusive), title: const Text('Sampai dimatikan'), onTap: () => Navigator.pop(c, 'on')),
+        ]),
+      ),
+    );
+    if (pick == null) return;
+    try {
+      final f = pick == 'off'
+          ? await Api.instance.delete('/rules/free-mode') as Map
+          : await Api.instance.post('/rules/free-mode', {'minutes': pick == 'on' ? null : int.parse(pick)}) as Map;
+      if (mounted) setState(() => free = f);
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    }
+  }
+
+  String freeLabel() => free?['until'] == null ? 'Mode bebas aktif sampai dimatikan' : 'Mode bebas aktif sampai ${fmtTs(free!['until'])}';
 
   /// Buka lagi percakapan terakhir (atau yang diminta), dan sambung ke jawaban yang masih dikerjakan.
   Future<void> restore() async {
@@ -144,6 +187,7 @@ class _ChatScreenState extends State<ChatScreen> {
         lastId = items.isEmpty ? 0 : items.last['id'] as int;
         conv = c['id'] as int;
         mode = (d['mode'] ?? 'agent').toString();
+        if (d['free_mode'] is Map) free = d['free_mode'] as Map;
         task = active;
         working = active == null ? null : (d['active_status'] == 'approval_required' ? 'Menunggu izinmu' : 'Sedang bekerja…');
         msgs
@@ -457,7 +501,12 @@ class _ChatScreenState extends State<ChatScreen> {
     return 'Antre ke-${b['queue_position'] ?? '?'}';
   }
 
-  Widget bgCard(Map b) => Card(
+  Widget bgCard(Map b) => Column(children: [
+        bgRow(b),
+        if (b['ask'] is Map) askCard(b['ask'] as Map, null, (ok) => answerBg(b['ask'] as Map, ok)),
+      ]);
+
+  Widget bgRow(Map b) => Card(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
           child: Row(children: [
@@ -486,13 +535,70 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  static String answerLabel(String ok) =>
+      ok == 'n' ? 'Ditolak' : ok == 'r' ? 'Diizinkan, aturan disimpan' : ok == 'a' ? 'Diizinkan + file 10 menit' : 'Diizinkan';
+
   Future<void> answer(_Msg m, String ok) async {
     try {
       await Api.instance.post('/chat/${m.ask!['task_id']}/confirm', {'id': m.ask!['id'], 'ok': ok});
-      setState(() => m.answered = ok == 'y' ? 'Diizinkan' : 'Ditolak');
+      setState(() => m.answered = answerLabel(ok));
     } catch (e) {
       if (mounted) toast(context, e.toString());
     }
+  }
+
+  /// Izin untuk tugas latar belakang: kartu yang sama, dijawab dari bar tugas.
+  Future<void> answerBg(Map ask, String ok) async {
+    try {
+      await Api.instance.post('/chat/${ask['task_id']}/confirm', {'id': ask['id'], 'ok': ok});
+      if (mounted) toast(context, answerLabel(ok));
+      await pollBg();
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    }
+  }
+
+  /// Kartu izin di chat: Tolak / Izinkan, plus "Selalu izinkan" bila tindakannya bukan batas keras.
+  Widget askCard(Map d, String? answered, void Function(String) onAnswer) {
+    final pattern = d['rule_pattern'] as String?;
+    final hard = d['hard_limit'] as String?;
+    final reason = (d['reason'] ?? '').toString();
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.warn)),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Row(children: [Icon(Icons.shield_outlined, color: C.warn), SizedBox(width: 8), Text('Butuh izinmu', style: TextStyle(fontWeight: FontWeight.w600))]),
+          if (hard != null) ...[
+            const SizedBox(height: 6),
+            Row(children: [const Icon(Icons.lock_outline, color: C.bad, size: 16), const SizedBox(width: 6), Expanded(child: Text('Batas keras: $hard. Selalu ditanya.', style: const TextStyle(color: C.bad, fontSize: 12)))]),
+          ] else if (reason.startsWith('aturan')) ...[
+            const SizedBox(height: 6),
+            Text(reason, style: const TextStyle(color: C.muted, fontSize: 12)),
+          ],
+          const SizedBox(height: 8),
+          Text((d['what'] ?? '').toString()),
+          const SizedBox(height: 10),
+          if (answered != null)
+            Text(answered, style: TextStyle(color: answered == 'Ditolak' ? C.bad : C.ok))
+          else ...[
+            Row(children: [
+              Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: C.bad, minimumSize: const Size(0, 48)), onPressed: () => onAnswer('n'), child: const Text('Tolak'))),
+              const SizedBox(width: 10),
+              Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: C.ok, minimumSize: const Size(0, 48)), onPressed: () => onAnswer('y'), child: const Text('Izinkan'))),
+            ]),
+            if (d['file_grant'] == true)
+              TextButton(onPressed: () => onAnswer('a'), child: const Text('Izinkan + tulis file 10 menit')),
+            if (pattern != null)
+              TextButton.icon(
+                onPressed: () => onAnswer('r'),
+                icon: const Icon(Icons.done_all, size: 18),
+                label: Text('Selalu izinkan $pattern', overflow: TextOverflow.ellipsis),
+              ),
+          ],
+        ]),
+      ),
+    );
   }
 
   void history() => showModalBottomSheet(
@@ -552,28 +658,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (m.role == 'ev') {
       return Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Center(child: Text(m.text, style: const TextStyle(color: C.muted, fontSize: 12))));
     }
-    if (m.role == 'ask') {
-      return Card(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.warn)),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [Icon(Icons.shield_outlined, color: C.warn), SizedBox(width: 8), Text('Butuh izinmu', style: TextStyle(fontWeight: FontWeight.w600))]),
-            const SizedBox(height: 8),
-            Text(m.text),
-            const SizedBox(height: 10),
-            if (m.answered != null)
-              Text(m.answered!, style: TextStyle(color: m.answered == 'Diizinkan' ? C.ok : C.bad))
-            else
-              Row(children: [
-                Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: C.bad, minimumSize: const Size(0, 48)), onPressed: () => answer(m, 'n'), child: const Text('Tolak'))),
-                const SizedBox(width: 10),
-                Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: C.ok, minimumSize: const Size(0, 48)), onPressed: () => answer(m, 'y'), child: const Text('Setujui'))),
-              ]),
-          ]),
-        ),
-      );
-    }
+    if (m.role == 'ask') return askCard(m.ask!, m.answered, (ok) => answer(m, ok));
     final me = m.role == 'user';
     return Align(
       alignment: me ? Alignment.centerRight : Alignment.centerLeft,
@@ -616,9 +701,25 @@ class _ChatScreenState extends State<ChatScreen> {
                 selected: {mode},
                 onSelectionChanged: (s) => setState(() => mode = s.first),
               ),
+            IconButton(
+                tooltip: 'Mode bebas',
+                onPressed: freeMenu,
+                icon: Icon(free?['on'] == true ? Icons.bolt : Icons.bolt_outlined, color: free?['on'] == true ? C.warn : C.muted)),
             IconButton(tooltip: 'Riwayat', onPressed: history, icon: const Icon(Icons.history)),
           ]),
         ),
+        if (free?['on'] == true)
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+            decoration: BoxDecoration(color: C.warn.withValues(alpha: .12), border: Border.all(color: C.warn), borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              const Icon(Icons.bolt, color: C.warn, size: 18),
+              const SizedBox(width: 8),
+              Expanded(child: Text('${freeLabel()}. Batas keras tetap ditanya.', style: const TextStyle(fontSize: 12))),
+              TextButton(onPressed: freeMenu, child: const Text('Ubah')),
+            ]),
+          ),
         Expanded(
           child: msgs.isEmpty
               ? const StateView(icon: Icons.forum_outlined, title: 'Mulai percakapan', detail: 'Tulis perintah, misalnya: ringkas penjualan minggu ini.')
