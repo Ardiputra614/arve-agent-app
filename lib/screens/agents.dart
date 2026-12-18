@@ -42,7 +42,8 @@ class AgentsScreen extends StatelessWidget {
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     leading: CircleAvatar(backgroundColor: C.elevated, child: Icon(_icons[a['id']] ?? Icons.smart_toy_outlined, color: C.accent)),
                     title: Text(a['title'] ?? a['id'], style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text('model ${(a['model'] ?? '').toString().isEmpty ? 'utama' : a['model']}', style: const TextStyle(color: C.muted)),
+                    subtitle: Text('model ${(a['model'] ?? '').toString().isEmpty ? 'utama' : a['model']} · ${(a['tools'] as List? ?? []).length} alat',
+                        style: const TextStyle(color: C.muted)),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AgentDetail(a['id'].toString()))),
                   ),
@@ -62,7 +63,27 @@ class AgentDetail extends StatefulWidget {
 
 class _AgentDetailState extends State<AgentDetail> {
   final text = TextEditingController();
+  final loader = GlobalKey<LoaderState<Map>>();
   bool loaded = false;
+  Set<String>? picked;
+  bool saving = false;
+
+  String get _path => '/agents/${Uri.encodeComponent(widget.id)}';
+
+  Future<void> _save(Map<String, dynamic> body, String done) async {
+    setState(() => saving = true);
+    try {
+      await Api.instance.patch(_path, body);
+      loaded = false;
+      picked = null;
+      await loader.currentState?.reload();
+      if (mounted) toast(context, done);
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -70,30 +91,62 @@ class _AgentDetailState extends State<AgentDetail> {
           IconButton(
             tooltip: 'Simpan',
             icon: const Icon(Icons.save_outlined),
-            onPressed: () async {
-              try {
-                await Api.instance.patch('/agents/${Uri.encodeComponent(widget.id)}', {'text': text.text});
-                if (context.mounted) toast(context, 'Tersimpan');
-              } catch (e) {
-                if (context.mounted) toast(context, e.toString());
-              }
-            },
+            onPressed: saving ? null : () => _save({'text': text.text}, 'Tersimpan'),
           ),
         ]),
         body: Loader<Map>(
-          load: () async => await Api.instance.get('/agents/${Uri.encodeComponent(widget.id)}') as Map,
+          key: loader,
+          load: () async => await Api.instance.get(_path) as Map,
           builder: (context, a, _) {
             if (!loaded) {
               text.text = (a['text'] ?? '').toString();
               loaded = true;
             }
+            final groups = (a['tool_groups'] as List?) ?? [];
+            picked ??= {for (final g in groups) if (g['enabled'] == true) g['id'].toString()};
+            final sel = picked!;
             return ListView(padding: const EdgeInsets.all(16), children: [
               Text(a['title'] ?? widget.id, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Wrap(spacing: 6, runSpacing: 6, children: [
                 Pill('model ${(a['model'] ?? '').toString().isEmpty ? 'utama' : a['model']}', C.accent),
-                for (final t in (a['tools'] as List? ?? [])) Pill(t.toString(), C.muted),
               ]),
+              const SectionTitle('Alat divisi'),
+              if (groups.isEmpty)
+                const Text('Server belum mendukung pengaturan alat. Perbarui server dengan sudo arve update.',
+                    style: TextStyle(color: C.muted, fontSize: 12))
+              else ...[
+                const Text('Centang alat yang boleh dipakai divisi ini. Aksi berisiko tetap minta izinmu.',
+                    style: TextStyle(color: C.muted, fontSize: 12)),
+                const SizedBox(height: 4),
+                for (final g in groups)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(g['label'].toString(), style: const TextStyle(fontSize: 14)),
+                    subtitle: Text(
+                        g['locked'] == true ? '${g['description']} Tidak tersedia untuk divisi ini.' : g['description'].toString(),
+                        style: const TextStyle(color: C.muted, fontSize: 12)),
+                    value: sel.contains(g['id'].toString()),
+                    onChanged: g['locked'] == true || saving
+                        ? null
+                        : (v) => setState(() {
+                            if (v == true) {
+                              sel.add(g['id'].toString());
+                            } else {
+                              sel.remove(g['id'].toString());
+                            }
+                          }),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
+                    onPressed: saving || sel.isEmpty ? null : () => _save({'tools': [for (final g in groups) if (sel.contains(g['id'].toString())) g['id']]}, 'Alat disimpan'),
+                    icon: const Icon(Icons.check),
+                    label: const Text('Simpan alat'),
+                  ),
+                ),
+              ],
               const SectionTitle('Peran dan batas izin'),
               TextField(controller: text, maxLines: null, minLines: 14, style: const TextStyle(fontFamily: 'monospace', fontSize: 13)),
             ]);
