@@ -63,7 +63,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// Tugas latar belakang percakapan ini. Chat tetap bisa dipakai selama tugas berjalan; hasilnya masuk sebagai pesan baru.
   List<Map> bg = [];
 
-  /// Kartu tugas percakapan ini (server 2.15.0+). Null: server lama, pakai bilah tugas saja.
+  /// Kartu tugas percakapan ini (server 2.17.0+). Null: server lama, pakai bilah tugas saja.
   List<Map>? cards;
   int lastId = 0;
   Timer? bgTimer;

@@ -49,7 +49,7 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int tab = 0;
 
-  /// Tugas yang menunggu jawaban atau izin, untuk penanda di tab Tasks (server 2.15.0+).
+  /// Tugas yang menunggu jawaban atau izin, untuk penanda di tab Tasks (server 2.17.0+).
   int waiting = 0;
   Timer? timer;
 

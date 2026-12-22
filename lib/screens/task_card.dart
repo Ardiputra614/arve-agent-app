@@ -221,7 +221,7 @@ class MessageBubble extends StatelessWidget {
   );
 }
 
-/// Obrolan satu tugas (server 2.15.0+): langkah, pesan, jawaban, dan arahan.
+/// Obrolan satu tugas (server 2.17.0+): langkah, pesan, jawaban, dan arahan.
 class TaskThread extends StatefulWidget {
   final int id;
   const TaskThread(this.id, {super.key});
