@@ -97,8 +97,8 @@ class Api {
   }
 
   Future<dynamic> get(String path, [Map<String, String>? q]) => _do(() => _client.get(_u(path, q), headers: _headers));
-  Future<dynamic> post(String path, [Map<String, dynamic>? b]) =>
-      _do(() => _client.post(_u(path), headers: _headers, body: jsonEncode(b ?? {})));
+  Future<dynamic> post(String path, [Map<String, dynamic>? b, Duration timeout = const Duration(seconds: 25)]) =>
+      _do(() => _client.post(_u(path), headers: _headers, body: jsonEncode(b ?? {})), timeout: timeout);
   Future<dynamic> patch(String path, Map<String, dynamic> b) =>
       _do(() => _client.patch(_u(path), headers: _headers, body: jsonEncode(b)));
   Future<dynamic> delete(String path) => _do(() => _client.delete(_u(path), headers: _headers));
