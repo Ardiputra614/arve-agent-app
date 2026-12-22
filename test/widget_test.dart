@@ -2,6 +2,7 @@ import 'package:arve_agent_app/api.dart';
 import 'package:arve_agent_app/files.dart';
 import 'package:arve_agent_app/markdown.dart';
 import 'package:arve_agent_app/screens/connections.dart';
+import 'package:arve_agent_app/screens/skills.dart';
 import 'package:arve_agent_app/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -72,6 +73,20 @@ void main() {
     expect(find.text('30.0 MB · ketuk untuk buka'), findsOneWidget);
     expect(find.text('Simpan'), findsOneWidget);
     expect(fmtSize(2048), '2 KB');
+  });
+
+  testWidgets('tombol Perbarui hanya untuk skill yang punya sumber', (tester) async {
+    var tapped = 0;
+    await tester.pumpWidget(MaterialApp(
+        theme: arveTheme(),
+        home: Scaffold(
+            body: ListView(children: [
+          SkillCard(const {'name': 'poster-sosmed', 'description': 'Poster', 'updatable': true}, busy: false, onUpdate: () => tapped++),
+          SkillCard(const {'name': 'riset', 'description': 'Riset', 'updatable': false}, busy: false, onUpdate: () => tapped++),
+        ]))));
+    expect(find.text('Perbarui'), findsOneWidget);
+    await tester.tap(find.text('Perbarui'));
+    expect(tapped, 1);
   });
 
   test('markdown jadi teks bergaya, tanda bintang hilang', () {

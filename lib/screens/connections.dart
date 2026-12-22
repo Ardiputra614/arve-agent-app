@@ -35,16 +35,17 @@ const builtinTemplates = <Map<String, dynamic>>[
 ];
 
 class OldServerNotice extends StatelessWidget {
-  const OldServerNotice({super.key});
+  final String text;
+  const OldServerNotice({super.key, this.text = tooOldText});
   @override
   Widget build(BuildContext context) => Card(
         color: C.warn.withValues(alpha: 0.12),
-        child: const Padding(
-          padding: EdgeInsets.all(14),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(Icons.system_update_alt, color: C.warn),
-            SizedBox(width: 12),
-            Expanded(child: Text(tooOldText)),
+            const Icon(Icons.system_update_alt, color: C.warn),
+            const SizedBox(width: 12),
+            Expanded(child: Text(text)),
           ]),
         ),
       );

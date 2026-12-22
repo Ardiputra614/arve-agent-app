@@ -17,6 +17,7 @@ Sumber logo ada di `assets/brand/arve-agent.svg`. Ikon peluncur Android (biasa d
 - Agents: daftar dan ubah instruksi peran. Di detail divisi ada **Alat divisi**: centang alat yang boleh dipakai (Baca file, Tulis file, Jalankan perintah, Internet, Ingatan, Koneksi, Claude Code, Gambar), lalu **Simpan alat** (server 2.9.0+). Alat yang tidak boleh untuk divisi itu, misalnya tulis/shell untuk CEO, tampil terkunci.
 - Aturan izin (server 2.7.0 atau lebih baru): atur per jenis tindakan **Jangan pernah**, **Tanya dulu**, atau **Tidak usah tanya** (mis. `github:create_branch`, `github:*`, `shell:npm test`), ubah atau hapus aturan, dan lihat daftar batas keras (hapus data, uang, keamanan akun) yang selalu minta izin.
 - Mode bebas (tombol ⚡ di Chat, server 2.7.0+): agent bertindak tanpa bertanya selama 10 menit, 1 jam, atau sampai dimatikan. Banner di Chat menandai saat aktif. Batas keras tetap ditanya.
+- Skill (1.0.8, server 2.14.0+): di **Lainnya → Skill** tampil skill yang terpasang di server, dengan tombol **Perbarui** untuk yang punya sumber GitHub (mis. `poster-sosmed`). Aplikasi minta konfirmasi dulu karena suntinganmu di skill itu tertimpa.
 - Lainnya: Approvals, Aturan izin, Automations, Usage, Koneksi (GitHub dan server MCP lain, mulai kosong dan ditambah sendiri), Audit logs, Settings (batas token, model hemat/kuat, perangkat login, info server, keluar).
 
 ## Mengunduh APK
