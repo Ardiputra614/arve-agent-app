@@ -3,10 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../ui.dart';
 import 'connections.dart' show OldServerNotice, serverTooOld;
+import 'skill_search.dart';
 
 const skillsTooOldText = 'Server ARVE Agent masih versi lama dan belum bisa memperbarui skill dari aplikasi. Jalankan "sudo arve update" di server (2.14.0 atau lebih baru), lalu coba lagi.';
 
-/// Skill yang terpasang di server, dengan tombol Perbarui untuk yang punya sumber GitHub.
+/// Skill yang terpasang di server (tombol Perbarui untuk yang punya sumber GitHub), dan kolom cari untuk memasang yang baru.
 class SkillsScreen extends StatefulWidget {
   const SkillsScreen({super.key});
   @override
@@ -16,6 +17,14 @@ class SkillsScreen extends StatefulWidget {
 class _SkillsScreenState extends State<SkillsScreen> {
   final key = GlobalKey<LoaderState<List?>>();
   final updating = <String>{};
+  final field = TextEditingController();
+  String query = '';
+
+  @override
+  void dispose() {
+    field.dispose();
+    super.dispose();
+  }
 
   /// null = server belum punya rute /skills.
   Future<List?> load() async {
@@ -49,20 +58,49 @@ class _SkillsScreenState extends State<SkillsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Skill')),
-        body: Loader<List?>(
-          key: key,
-          load: load,
-          isEmpty: (l) => l != null && l.isEmpty,
-          emptyText: 'Belum ada skill.',
-          builder: (context, l, _) => ListView(padding: const EdgeInsets.all(16), children: [
-            if (l == null) const OldServerNotice(text: skillsTooOldText),
-            for (final s in l ?? const [])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: SkillCard(s as Map, busy: updating.contains(s['name']), onUpdate: () => update(s)),
+        body: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: TextField(
+              controller: field,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (v) => setState(() => query = v.trim()),
+              decoration: InputDecoration(
+                hintText: 'Cari skill baru, mis. laporan keuangan',
+                helperText: 'Tanpa token AI. Bisa juga diisi owner/repo.',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Kembali ke skill terpasang',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() {
+                          field.clear();
+                          query = '';
+                        }),
+                      ),
               ),
-          ]),
-        ),
+            ),
+          ),
+          Expanded(
+            child: query.isNotEmpty
+                ? SkillResults(query, key: ValueKey(query))
+                : Loader<List?>(
+                    key: key,
+                    load: load,
+                    isEmpty: (l) => l != null && l.isEmpty,
+                    emptyText: 'Belum ada skill.',
+                    builder: (context, l, _) => ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+                      if (l == null) const OldServerNotice(text: skillsTooOldText),
+                      for (final s in l ?? const [])
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: SkillCard(s as Map, busy: updating.contains(s['name']), onUpdate: () => update(s)),
+                        ),
+                    ]),
+                  ),
+          ),
+        ]),
       );
 }
 

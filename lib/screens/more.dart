@@ -20,7 +20,7 @@ class MoreScreen extends StatelessWidget {
       (Icons.lock_outline, 'Aturan izin', 'Jangan pernah, tanya dulu, tidak usah tanya', const RulesScreen()),
       (Icons.folder_outlined, 'Dokumen', 'File yang kamu simpan dari chat', const DocumentsScreen()),
       (Icons.schedule, 'Automations', 'Tugas terjadwal', const AutomationsScreen()),
-      (Icons.extension_outlined, 'Skill', 'Lihat dan perbarui skill agent', const SkillsScreen()),
+      (Icons.extension_outlined, 'Skill', 'Cari, pasang, dan perbarui skill agent', const SkillsScreen()),
       (Icons.data_usage, 'Usage', 'Pemakaian token dan batas', const UsageScreen()),
       (Icons.hub_outlined, 'Koneksi', 'GitHub, server MCP, laporan bisnis', const ConnectionsScreen()),
       (Icons.receipt_long_outlined, 'Audit logs', 'Jejak aksi penting', const AuditScreen()),
@@ -484,7 +484,7 @@ class SettingsScreen extends StatelessWidget {
                 ]),
               ),
               const SectionTitle('Tentang'),
-              Card(child: ListTile(title: const Text('ARVE Agent'), subtitle: Text('server v${y['version']} · aplikasi 1.0.8', style: const TextStyle(color: C.muted)))),
+              Card(child: ListTile(title: const Text('ARVE Agent'), subtitle: Text('server v${y['version']} · aplikasi 1.0.9', style: const TextStyle(color: C.muted)))),
               const SizedBox(height: 20),
               FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: C.bad, minimumSize: const Size.fromHeight(50)),
