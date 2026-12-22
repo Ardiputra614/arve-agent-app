@@ -7,17 +7,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../api.dart';
-import '../files.dart';
-import '../markdown.dart';
 import '../ui.dart';
+import 'task_card.dart';
 
 class _Msg {
-  final String role; // user, assistant, ev, ask
+  final String role; // user, assistant, ev, ask, card
   String text;
+  final int? card; // id tugas, untuk role 'card'
   Map<String, dynamic>? ask;
   String? answered;
   final List<Map> files;
-  _Msg(this.role, this.text, {this.ask, List<Map>? files}) : files = files ?? [];
+  _Msg(this.role, this.text, {this.ask, this.card, List<Map>? files}) : files = files ?? [];
 }
 
 /// Lampiran yang dipilih tapi belum dikirim.
@@ -62,6 +62,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// Tugas latar belakang percakapan ini. Chat tetap bisa dipakai selama tugas berjalan; hasilnya masuk sebagai pesan baru.
   List<Map> bg = [];
+
+  /// Kartu tugas percakapan ini (server 2.15.0+). Null: server lama, pakai bilah tugas saja.
+  List<Map>? cards;
   int lastId = 0;
   Timer? bgTimer;
 
@@ -195,6 +198,7 @@ class _ChatScreenState extends State<ChatScreen> {
       final items = m['items'] as List;
       setState(() {
         bg = [for (final b in (d['background'] as List? ?? [])) b as Map];
+        cards = d['tasks'] is List ? [for (final c in d['tasks'] as List) c as Map] : null;
         lastId = items.isEmpty ? 0 : items.last['id'] as int;
         conv = c['id'] as int;
         mode = (d['mode'] ?? 'agent').toString();
@@ -204,10 +208,7 @@ class _ChatScreenState extends State<ChatScreen> {
         }
         msgs
           ..clear()
-          ..addAll([
-            for (final x in m['items'] as List)
-              _Msg(x['role'] as String, x['content'] as String, files: [for (final f in ((x['meta'] as Map?)?['files'] as List? ?? [])) f as Map]),
-          ]);
+          ..addAll(_withCards(items));
       });
       remember();
       for (final t in active) {
@@ -227,6 +228,33 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// Pesan pertanyaan/hasil tugas yang sudah diwakili kartunya tidak ditampilkan dua kali.
+  bool _onCard(Map meta) {
+    final id = meta['task_result'] ?? meta['ask_task'];
+    return id != null && (cards?.any((c) => c['id'] == id) ?? false);
+  }
+
+  /// Susun pesan dan kartu: tiap kartu diletakkan setelah jawaban agent yang memulainya.
+  List<_Msg> _withCards(List items) {
+    final left = [...?cards]..sort((a, b) => (a['id'] as int).compareTo(b['id'] as int));
+    final out = <_Msg>[];
+    for (final x in items) {
+      final meta = x['meta'] as Map? ?? {};
+      if (_onCard(meta)) continue;
+      out.add(_Msg(x['role'] as String, x['content'] as String, files: [for (final f in (meta['files'] as List? ?? [])) f as Map]));
+      if (x['role'] == 'assistant' && meta['background'] != true) {
+        final ts = (x['ts'] ?? 0) as num;
+        while (left.isNotEmpty && (left.first['created_ts'] as num) <= ts) {
+          out.add(_Msg('card', '', card: left.removeAt(0)['id'] as int));
+        }
+      }
+    }
+    for (final c in left) {
+      out.add(_Msg('card', '', card: c['id'] as int));
+    }
+    return out;
+  }
+
   void stopListening() {
     for (final s in subs.values) {
       s.cancel();
@@ -241,6 +269,7 @@ class _ChatScreenState extends State<ChatScreen> {
       stopListening();
       bgTimer = null;
       bg = [];
+      cards = null;
       lastId = 0;
       conv = null;
       msgs.clear();
@@ -476,13 +505,20 @@ class _ChatScreenState extends State<ChatScreen> {
       final wasEmpty = bg.isEmpty;
       setState(() {
         bg = [for (final b in (d['background'] as List? ?? [])) b as Map];
+        if (d['tasks'] is List) cards = [for (final c in d['tasks'] as List) c as Map];
         for (final x in m['items'] as List) {
           final xid = x['id'] as int;
           if (xid > lastId) lastId = xid;
           final meta = x['meta'] as Map? ?? {};
           // pesan chat biasa sudah tampil lewat stream; yang diambil di sini hanya hasil tugas latar belakang
-          if (meta['background'] == true && x['role'] == 'assistant') {
+          if (meta['background'] == true && x['role'] == 'assistant' && !_onCard(meta)) {
             msgs.add(_Msg('assistant', x['content'] as String, files: [for (final f in (meta['files'] as List? ?? [])) f as Map]));
+            toEnd();
+          }
+        }
+        for (final c in cards ?? const <Map>[]) {
+          if (!msgs.any((x) => x.card == c['id'])) {
+            msgs.add(_Msg('card', '', card: c['id'] as int));
             toEnd();
           }
         }
@@ -540,7 +576,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget bgCard(Map b) => Column(children: [
         bgRow(b),
-        if (b['ask'] is Map) askCard(b['ask'] as Map, null, (ok) => answerBg(b['ask'] as Map, ok)),
+        if (b['ask'] is Map) AskCard(b['ask'] as Map, (ok) => answerBg(b['ask'] as Map, ok)),
       ]);
 
   Widget bgRow(Map b) => Card(
@@ -570,9 +606,6 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  static String answerLabel(String ok) =>
-      ok == 'n' ? 'Ditolak' : ok == 'r' ? 'Diizinkan, aturan disimpan' : ok == 'a' ? 'Diizinkan + file 10 menit' : 'Diizinkan';
-
   Future<void> answer(_Msg m, String ok) async {
     try {
       await Api.instance.post('/chat/${m.ask!['task_id']}/confirm', {'id': m.ask!['id'], 'ok': ok});
@@ -593,47 +626,20 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  /// Kartu izin di chat: Tolak / Izinkan, plus "Selalu izinkan" bila tindakannya bukan batas keras.
-  Widget askCard(Map d, String? answered, void Function(String) onAnswer) {
-    final pattern = d['rule_pattern'] as String?;
-    final hard = d['hard_limit'] as String?;
-    final reason = (d['reason'] ?? '').toString();
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.warn)),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Row(children: [Icon(Icons.shield_outlined, color: C.warn), SizedBox(width: 8), Text('Butuh izinmu', style: TextStyle(fontWeight: FontWeight.w600))]),
-          if (hard != null) ...[
-            const SizedBox(height: 6),
-            Row(children: [const Icon(Icons.lock_outline, color: C.bad, size: 16), const SizedBox(width: 6), Expanded(child: Text('Batas keras: $hard. Selalu ditanya.', style: const TextStyle(color: C.bad, fontSize: 12)))]),
-          ] else if (reason.startsWith('aturan')) ...[
-            const SizedBox(height: 6),
-            Text(reason, style: const TextStyle(color: C.muted, fontSize: 12)),
-          ],
-          const SizedBox(height: 8),
-          Text((d['what'] ?? '').toString()),
-          const SizedBox(height: 10),
-          if (answered != null)
-            Text(answered, style: TextStyle(color: answered == 'Ditolak' ? C.bad : C.ok))
-          else ...[
-            Row(children: [
-              Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: C.bad, minimumSize: const Size(0, 48)), onPressed: () => onAnswer('n'), child: const Text('Tolak'))),
-              const SizedBox(width: 10),
-              Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: C.ok, minimumSize: const Size(0, 48)), onPressed: () => onAnswer('y'), child: const Text('Izinkan'))),
-            ]),
-            if (d['file_grant'] == true)
-              TextButton(onPressed: () => onAnswer('a'), child: const Text('Izinkan + tulis file 10 menit')),
-            if (pattern != null)
-              TextButton.icon(
-                onPressed: () => onAnswer('r'),
-                icon: const Icon(Icons.done_all, size: 18),
-                label: Text('Selalu izinkan $pattern', overflow: TextOverflow.ellipsis),
-              ),
-          ],
-        ]),
-      ),
-    );
+  Future<bool> replyTask(int id, String text) async {
+    try {
+      await Api.instance.post('/background/$id/message', {'text': text});
+      await pollBg();
+      return true;
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+      return false;
+    }
+  }
+
+  Future<void> openTask(int id) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => TaskThread(id)));
+    if (mounted) await pollBg();
   }
 
   void history() => showModalBottomSheet(
@@ -693,28 +699,38 @@ class _ChatScreenState extends State<ChatScreen> {
     if (m.role == 'ev') {
       return Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Center(child: Text(m.text, style: const TextStyle(color: C.muted, fontSize: 12))));
     }
-    if (m.role == 'ask') return askCard(m.ask!, m.answered, (ok) => answer(m, ok));
-    final me = m.role == 'user';
-    return Align(
-      alignment: me ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .8),
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          gradient: me ? C.gradient : null,
-          color: me ? null : C.surface,
-          border: me ? null : Border.all(color: C.border),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          for (final f in m.files) FileBubble(f, mine: me),
-          if (m.text.isNotEmpty)
-            me ? SelectableText(m.text, style: const TextStyle(color: Colors.white)) : MarkdownText(m.text, style: const TextStyle(color: C.text)),
-        ]),
-      ),
-    );
+    if (m.role == 'ask') return AskCard(m.ask!, (ok) => answer(m, ok), answered: m.answered);
+    if (m.role == 'card') {
+      final c = cards?.where((c) => c['id'] == m.card).firstOrNull;
+      if (c == null) return const SizedBox.shrink();
+      final id = c['id'] as int;
+      return TaskCard(
+        c,
+        key: ValueKey('task-$id'),
+        onOpen: () => openTask(id),
+        onReply: (t) => replyTask(id, t),
+        onAllow: (ok) => answerBg(c['ask'] as Map, ok),
+      );
+    }
+    return MessageBubble(me: m.role == 'user', text: m.text, files: m.files);
   }
+
+  /// Penanda di atas chat bila ada tugas yang menunggu jawaban atau izin.
+  Widget waitingBanner(List<Map> waiting) => Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+        padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+        decoration: BoxDecoration(color: C.warn.withValues(alpha: .12), borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [
+          Expanded(child: Text('${waiting.length} tugas menunggu kamu', style: const TextStyle(fontSize: 13))),
+          TextButton(onPressed: () => openTask(waiting.first['id'] as int), child: const Text('Lihat')),
+        ]),
+      );
+
+  /// Pekerjaan yang tampil di bilah bawah: yang tidak diikuti lewat stream dan belum punya kartu.
+  List<Map> get barItems => [
+        for (final b in bg)
+          if (!working.containsKey(b['id']) && (cards == null || b['kind'] != 'background')) b,
+      ];
 
   @override
   Widget build(BuildContext context) => Column(children: [
@@ -755,16 +771,17 @@ class _ChatScreenState extends State<ChatScreen> {
               TextButton(onPressed: freeMenu, child: const Text('Ubah')),
             ]),
           ),
+        if (cards?.any(cardNeedsYou) ?? false) waitingBanner(cards!.where(cardNeedsYou).toList()),
         Expanded(
           child: msgs.isEmpty
               ? const StateView(icon: Icons.forum_outlined, title: 'Mulai percakapan', detail: 'Tulis perintah, misalnya: ringkas penjualan minggu ini.')
               : ListView(controller: scroll, padding: const EdgeInsets.symmetric(horizontal: 16), children: [for (final m in msgs) bubble(m)]),
         ),
         // pekerjaan dari server yang tidak sedang diikuti di layar ini (tugas latar belakang, atau dari dashboard)
-        if (bg.any((b) => !working.containsKey(b['id'])))
+        if (barItems.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(children: [for (final b in bg) if (!working.containsKey(b['id'])) bgCard(b)]),
+            child: Column(children: [for (final b in barItems) bgCard(b)]),
           ),
         // pesan yang sedang dikerjakan: bisa diarahkan atau dihentikan, dan chat tetap terbuka
         for (final w in working.entries)
