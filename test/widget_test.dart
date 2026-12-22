@@ -2,6 +2,7 @@ import 'package:arve_agent_app/api.dart';
 import 'package:arve_agent_app/files.dart';
 import 'package:arve_agent_app/markdown.dart';
 import 'package:arve_agent_app/screens/connections.dart';
+import 'package:arve_agent_app/screens/skill_search.dart';
 import 'package:arve_agent_app/screens/skills.dart';
 import 'package:arve_agent_app/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,6 +88,55 @@ void main() {
     expect(find.text('Perbarui'), findsOneWidget);
     await tester.tap(find.text('Perbarui'));
     expect(tapped, 1);
+  });
+
+  testWidgets('hasil pencarian: sumber terlihat, yang terpasang tanpa tombol', (tester) async {
+    var opened = 0;
+    await tester.pumpWidget(MaterialApp(
+        theme: arveTheme(),
+        home: Scaffold(
+            body: ListView(children: [
+          SkillResultCard(const {'name': 'pdf', 'description': 'PDF', 'source': 'anthropics/skills/skills/pdf', 'installed': false}, onOpen: () => opened++),
+          SkillResultCard(const {'name': 'riset', 'description': 'Riset', 'source': 'o/r', 'installed': true}, onOpen: () => opened++),
+        ]))));
+    expect(find.text('Sumber: anthropics/skills/skills/pdf'), findsOneWidget);
+    expect(find.text('Sudah terpasang'), findsOneWidget);
+    await tester.tap(find.text('Lihat & pasang'));
+    expect(opened, 1);
+  });
+
+  testWidgets('pratinjau skill menampilkan sumber, skrip, peringatan, dan isi mentah', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        theme: arveTheme(),
+        home: const Scaffold(
+            body: SkillPreview({
+          'name': 'pdf',
+          'description': 'Olah PDF',
+          'source': 'https://github.com/o/r/pdf',
+          'files': [
+            {'path': 'SKILL.md', 'size': 2048, 'script': false},
+            {'path': 'isi.py', 'size': 1024, 'script': true},
+          ],
+          'warnings': ['Berisi 1 file skrip.'],
+          'text': '**tebal** <!-- tersembunyi -->',
+        }))));
+    expect(find.text('Sumber: https://github.com/o/r/pdf'), findsOneWidget);
+    expect(find.text('isi.py · 1 KB · skrip'), findsOneWidget);
+    expect(find.text('Berisi 1 file skrip.'), findsOneWidget);
+    expect(find.text('**tebal** <!-- tersembunyi -->'), findsOneWidget);
+  });
+
+  testWidgets('kolom cari ada di layar Skill', (tester) async {
+    Api.instance.base = 'http://127.0.0.1:1';
+    await tester.pumpWidget(MaterialApp(theme: arveTheme(), home: const SkillsScreen()));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'laporan');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.byType(SkillResults), findsOneWidget);
+    await tester.tap(find.byTooltip('Kembali ke skill terpasang'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SkillResults), findsNothing);
   });
 
   test('markdown jadi teks bergaya, tanda bintang hilang', () {
