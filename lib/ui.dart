@@ -425,7 +425,8 @@ class Bars extends StatelessWidget {
 
 void toast(BuildContext context, String text) => ScaffoldMessenger.of(context)
     .showSnackBar(
-      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
+      // margin bawah: pesan tidak menutupi kolom ketik dan tombol kirim di Chat
+      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating, margin: const EdgeInsets.fromLTRB(12, 0, 12, 76)),
     );
 
 Future<bool> confirmDialog(

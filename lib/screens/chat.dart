@@ -54,6 +54,10 @@ class _ChatScreenState extends State<ChatScreen> {
   bool sttReady = false, listening = false;
   String? sttLocale;
   bool sending = false;
+
+  /// Keterangan selagi pesan dikirim, supaya tombol kirim yang sedang terkunci terlihat sebabnya.
+  String? sendNote;
+  Timer? slowTimer;
   final pending = <_Pending>[];
 
   /// Tugas latar belakang percakapan ini. Chat tetap bisa dipakai selama tugas berjalan; hasilnya masuk sebagai pesan baru.
@@ -171,6 +175,7 @@ class _ChatScreenState extends State<ChatScreen> {
       s.cancel();
     }
     bgTimer?.cancel();
+    slowTimer?.cancel();
     super.dispose();
   }
 
@@ -341,11 +346,27 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> send() async {
     final t = input.text.trim();
     if ((t.isEmpty && pending.isEmpty) || sending) return;
-    setState(() => sending = true);
+    final uploading = pending.isNotEmpty;
+    setState(() {
+      sending = true;
+      sendNote = uploading ? 'Mengunggah lampiran…' : 'Mengirim…';
+    });
+    void slow(String note) {
+      slowTimer?.cancel();
+      slowTimer = Timer(const Duration(seconds: 6), () {
+        if (mounted && sending) setState(() => sendNote = note);
+      });
+    }
+
+    slow(uploading ? 'Masih mengunggah lampiran, koneksi atau server lambat…' : 'Server belum menjawab, masih menunggu…');
     try {
       final up = <Map>[];
       for (final p in List.of(pending)) {
         up.add(await Api.instance.upload(p.name, p.bytes, conversationId: conv));
+      }
+      if (uploading && mounted) {
+        setState(() => sendNote = 'Mengirim…');
+        slow('Server belum menjawab, masih menunggu…');
       }
       final r = await Api.instance.post('/chat', {
         'text': t,
@@ -367,7 +388,13 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) toast(context, e.toString());
     } finally {
-      if (mounted) setState(() => sending = false);
+      slowTimer?.cancel();
+      if (mounted) {
+        setState(() {
+          sending = false;
+          sendNote = null;
+        });
+      }
     }
   }
 
@@ -756,6 +783,11 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
           ),
+        if (sendNote != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+            child: Align(alignment: Alignment.centerLeft, child: Text(sendNote!, style: const TextStyle(color: C.muted, fontSize: 12))),
+          ),
         if (pending.isNotEmpty)
           SizedBox(
             height: 64,
@@ -797,7 +829,15 @@ class _ChatScreenState extends State<ChatScreen> {
             const SizedBox(width: 8),
             Container(
               decoration: const BoxDecoration(gradient: C.gradient, shape: BoxShape.circle),
-              child: IconButton(onPressed: sending ? null : send, icon: const Icon(Icons.send_rounded, color: Colors.white), iconSize: 24, padding: const EdgeInsets.all(12)),
+              child: IconButton(
+                tooltip: 'Kirim',
+                onPressed: sending ? null : send,
+                icon: sending
+                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.send_rounded, color: Colors.white),
+                iconSize: 24,
+                padding: const EdgeInsets.all(12),
+              ),
             ),
           ]),
         ),
