@@ -10,6 +10,7 @@ import '../api.dart';
 import '../ui.dart';
 import 'more.dart';
 import 'task_card.dart';
+import 'topics.dart';
 
 class _Msg {
   final String role; // user, assistant, ev, ask, card
@@ -77,6 +78,69 @@ class _ChatScreenState extends State<ChatScreen> {
     restore();
     loadFree();
     loadUsage();
+    loadTopics();
+  }
+
+  /// Topik dari server. Null: server lama atau layar ini dibuka dari detail tugas, deretan topik tidak tampil.
+  List<Map>? topics;
+
+  Future<void> loadTopics() async {
+    if (widget.conversationId != null) return;
+    try {
+      final r = await Api.instance.get('/topics') as Map;
+      if (mounted) setState(() => topics = [for (final t in r['items'] as List) t as Map]);
+    } catch (_) {} // server lama atau offline: biarkan yang terakhir
+  }
+
+  bool isTopic(int? id) => topics?.any((t) => t['conversation_id'] == id) ?? false;
+
+  Future<void> openGeneral() async {
+    if (sending || !isTopic(conv)) return;
+    int? id;
+    try {
+      id = int.tryParse(await Api.instance.pref('last_general') ?? '');
+    } catch (_) {}
+    if (!mounted) return;
+    newConv();
+    if (id != null && !isTopic(id)) await openConv({'id': id}, quiet: true);
+  }
+
+  Future<void> openTopic(int id) async {
+    if (sending || id == conv) return;
+    await openConv({'id': id});
+  }
+
+  Future<void> addTopic() async {
+    final v = await topicDialog(context);
+    if (v == null) return;
+    try {
+      final t = await Api.instance.post('/topics', {'name': v.name, 'note': v.note}) as Map;
+      await loadTopics();
+      if (mounted) await openConv({'id': t['conversation_id']});
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    }
+  }
+
+  Future<void> editTopic(Map t) async {
+    final v = await topicDialog(context, name: '${t['name']}', note: '${t['note'] ?? ''}');
+    if (v == null) return;
+    try {
+      await Api.instance.patch('/topics/${t['conversation_id']}', {'name': v.name, 'note': v.note});
+      await loadTopics();
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    }
+  }
+
+  Future<void> dropTopic(Map t) async {
+    if (!await confirmDialog(context, 'Lepas topik "${t['name']}"?', 'Percakapannya tetap ada di riwayat.', ok: 'Lepas')) return;
+    try {
+      await Api.instance.delete('/topics/${t['conversation_id']}');
+      await loadTopics();
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    }
   }
 
   /// Token hari ini, dari catatan server (tanpa panggilan AI). Null: belum atau tidak bisa diambil.
@@ -160,7 +224,9 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void remember() {
-    if (widget.conversationId == null) Api.instance.setPref('last_conv', conv?.toString()).catchError((_) {});
+    if (widget.conversationId != null) return;
+    Api.instance.setPref('last_conv', conv?.toString()).catchError((_) {});
+    if (conv != null && !isTopic(conv)) Api.instance.setPref('last_general', conv.toString()).catchError((_) {});
   }
 
   /// Mic ke teks: suara diubah menjadi teks di kotak pesan (bahasa Indonesia bila tersedia di HP).
@@ -317,19 +383,21 @@ class _ChatScreenState extends State<ChatScreen> {
       await Api.instance.delete('/conversations/${c['id']}');
       if (c['id'] == conv) newConv();
       reload();
+      await loadTopics();
     } catch (e) {
       if (mounted) toast(context, e.toString());
     }
   }
 
   Future<void> deleteAll(BuildContext sheet) async {
-    if (!await confirmDialog(context, 'Hapus semua percakapan?', 'Semua riwayat chat dihapus dari server. Tugasnya tetap ada di Tasks.',
+    if (!await confirmDialog(context, 'Hapus semua percakapan?', 'Semua riwayat chat dihapus dari server. Tugasnya tetap ada di Tugas.',
         ok: 'Hapus semua', danger: true)) {
       return;
     }
     try {
       await Api.instance.delete('/conversations');
       newConv();
+      await loadTopics();
       if (sheet.mounted) Navigator.pop(sheet);
     } catch (e) {
       if (mounted) toast(context, e.toString());
@@ -510,7 +578,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }, onError: (Object e) {
       if (!mounted) return;
       setState(() {
-        msgs.add(_Msg('ev', 'Koneksi terputus: $e. Status tugas bisa dilihat di Tasks.'));
+        msgs.add(_Msg('ev', 'Koneksi terputus: $e. Status tugas bisa dilihat di Tugas.'));
         finish(id);
       });
     });
@@ -798,6 +866,8 @@ class _ChatScreenState extends State<ChatScreen> {
               IconButton(tooltip: 'Setelan', onPressed: widget.onSettings, icon: const Icon(Icons.tune, color: C.muted)),
           ]),
         ),
+        if (topics != null)
+          TopicBar(topics: topics!, current: conv, onGeneral: openGeneral, onOpen: openTopic, onAdd: addTopic, onEdit: editTopic, onDrop: dropTopic),
         if (free?['on'] == true)
           Container(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
