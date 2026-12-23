@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'push.dart';
 import 'screens/agents.dart';
 import 'screens/chat.dart';
 import 'screens/home.dart';
@@ -57,6 +58,7 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     checkWaiting();
+    Push.sync(); // daftarkan HP ini bila Firebase sudah dipasang di server
     timer = Timer.periodic(const Duration(seconds: 15), (_) => checkWaiting());
   }
 

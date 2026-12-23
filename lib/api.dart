@@ -101,7 +101,8 @@ class Api {
       _do(() => _client.post(_u(path), headers: _headers, body: jsonEncode(b ?? {})), timeout: timeout);
   Future<dynamic> patch(String path, Map<String, dynamic> b) =>
       _do(() => _client.patch(_u(path), headers: _headers, body: jsonEncode(b)));
-  Future<dynamic> delete(String path) => _do(() => _client.delete(_u(path), headers: _headers));
+  Future<dynamic> delete(String path, [Map<String, dynamic>? b]) =>
+      _do(() => _client.delete(_u(path), headers: _headers, body: b == null ? null : jsonEncode(b)));
 
   /// Unggah lampiran chat (base64 di JSON). Waktu tunggu lebih panjang karena file bisa besar.
   Future<Map> upload(String name, Uint8List bytes, {int? conversationId}) async => await _do(
