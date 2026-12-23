@@ -5,6 +5,7 @@ import '../markdown.dart';
 import '../ui.dart';
 import 'chat.dart';
 import 'more.dart';
+import 'task_card.dart';
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
@@ -13,7 +14,7 @@ class TasksScreen extends StatefulWidget {
 }
 
 class _TasksScreenState extends State<TasksScreen> {
-  static const filters = [('Semua', ''), ('Berjalan', 'running'), ('Butuh izin', 'approval_required'), ('Menunggu', 'pending'), ('Selesai', 'completed'), ('Gagal', 'failed')];
+  static const filters = [('Semua', ''), ('Berjalan', 'running'), ('Butuh izin', 'approval_required'), ('Menunggu kamu', 'review'), ('Menunggu', 'pending'), ('Selesai', 'completed'), ('Gagal', 'failed')];
   String filter = '';
   String q = '';
   final key = GlobalKey<LoaderState<List>>();
@@ -82,11 +83,13 @@ class _TasksScreenState extends State<TasksScreen> {
                 itemBuilder: (context, i) {
                   final t = rows[i];
                   final running = ['running', 'planning'].contains(t['status']);
+                  final background = t['owner'] == 'background';
                   return Card(
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
                       onTap: () async {
-                        await Navigator.push(context, MaterialPageRoute(builder: (_) => TaskDetail(t['id'] as int)));
+                        final id = t['id'] as int;
+                        await Navigator.push(context, MaterialPageRoute(builder: (_) => background ? TaskThread(id) : TaskDetail(id)));
                         reload();
                       },
                       child: Padding(
@@ -95,7 +98,7 @@ class _TasksScreenState extends State<TasksScreen> {
                           Row(children: [
                             Expanded(child: Text(t['title'] ?? '-', style: const TextStyle(fontWeight: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis)),
                             const SizedBox(width: 8),
-                            StatusPill(t['status'] as String?),
+                            background && t['status'] == 'review' ? const Pill('Menunggu kamu', C.warn) : StatusPill(t['status'] as String?),
                           ]),
                           const SizedBox(height: 6),
                           Text('${t['owner']} · ${fmtTs(t['updated_ts'])}', style: const TextStyle(color: C.muted, fontSize: 12)),

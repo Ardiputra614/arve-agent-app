@@ -3,6 +3,7 @@ import 'package:arve_agent_app/files.dart';
 import 'package:arve_agent_app/markdown.dart';
 import 'package:arve_agent_app/screens/connections.dart';
 import 'package:arve_agent_app/screens/skill_search.dart';
+import 'package:arve_agent_app/screens/task_card.dart';
 import 'package:arve_agent_app/screens/skills.dart';
 import 'package:arve_agent_app/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -166,5 +167,40 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: MarkdownText('Halo **dunia**'))));
     expect(find.text('Halo dunia', findRichText: true), findsOneWidget);
     expect(find.textContaining('**', findRichText: true), findsNothing);
+  });
+
+  testWidgets('kartu tugas menunggu menampilkan pilihan jawaban', (tester) async {
+    final picked = <String>[];
+    var opened = 0;
+    await tester.pumpWidget(MaterialApp(
+        theme: arveTheme(),
+        home: Scaffold(
+            body: TaskCard(const {
+          'id': 7,
+          'title': '3 poster',
+          'state': 'waiting',
+          'question': {'text': 'Pakai gaya apa?', 'options': ['Gelap', 'Terang']},
+        }, onOpen: () => opened++, onReply: (t) async {
+          picked.add(t);
+          return true;
+        }, onAllow: (_) {}))));
+    expect(find.text('Menunggu kamu'), findsOneWidget);
+    await tester.tap(find.text('Gelap'));
+    await tester.pump();
+    await tester.tap(find.text('Terang'));
+    expect(picked, ['Gelap']);
+    await tester.tap(find.text('Jawab dengan kalimat sendiri'));
+    expect(opened, 1);
+  });
+
+  testWidgets('kartu tugas berjalan menampilkan progres langkah', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        theme: arveTheme(),
+        home: Scaffold(
+            body: TaskCard(const {'id': 8, 'title': 'Riset', 'state': 'running', 'steps_total': 5, 'steps_done': 2, 'current': 'Menulis'},
+                onOpen: () {}, onReply: (_) async => true, onAllow: (_) {}))));
+    expect(find.text('Berjalan'), findsOneWidget);
+    expect(find.text('2 dari 5 langkah'), findsOneWidget);
+    expect(find.text('Buka obrolan tugas'), findsOneWidget);
   });
 }
