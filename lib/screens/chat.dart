@@ -8,6 +8,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 import '../api.dart';
 import '../ui.dart';
+import 'more.dart';
 import 'task_card.dart';
 
 class _Msg {
@@ -34,7 +35,9 @@ const _maxUpload = 25 * 1024 * 1024;
 class ChatScreen extends StatefulWidget {
   /// Bila diisi (mis. dari detail tugas), percakapan ini yang dibuka. Bila kosong, percakapan terakhir dibuka lagi.
   final int? conversationId;
-  const ChatScreen({super.key, this.conversationId});
+  /// Bila diisi, ikon Setelan tampil di kepala layar (tab Chat utama).
+  final VoidCallback? onSettings;
+  const ChatScreen({super.key, this.conversationId, this.onSettings});
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -73,6 +76,36 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     restore();
     loadFree();
+    loadUsage();
+  }
+
+  /// Token hari ini, dari catatan server (tanpa panggilan AI). Null: belum atau tidak bisa diambil.
+  String? usageLine;
+  bool stopped = false;
+
+  Future<void> loadUsage() async {
+    try {
+      final s = await Api.instance.get('/dashboard/summary') as Map;
+      final u = s['usage'] as Map;
+      final limit = (u['limits']?['daily_tokens'] ?? 0) as num;
+      if (mounted) {
+        setState(() {
+          stopped = s['emergency'] != null;
+          usageLine = 'Hari ini ${fmtNum(u['today_total'])}${limit > 0 ? ' dari ${fmtNum(limit)}' : ''} token';
+        });
+      }
+    } catch (_) {} // offline: baris tidak ditampilkan
+  }
+
+  Future<void> menu(String v) async {
+    if (v == 'new') newConv();
+    if (v == 'history') history();
+    if (v == 'ceo') {
+      newConv();
+      setState(() => mode = 'ceo');
+    }
+    if (v == 'free') await freeMenu();
+    if (v == 'stop' && mounted && await toggleEmergency(context, stopped)) await loadUsage();
   }
 
   /// Mode bebas: semua tindakan jalan tanpa minta izin, kecuali batas keras.
@@ -272,6 +305,7 @@ class _ChatScreenState extends State<ChatScreen> {
       cards = null;
       lastId = 0;
       conv = null;
+      mode = 'agent';
       msgs.clear();
     });
     remember();
@@ -484,6 +518,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void finish(int id) {
     working.remove(id);
+    loadUsage();
     subs.remove(id)?.cancel();
     // jawaban barusan mungkin memulai tugas latar belakang
     Future.microtask(pollBg);
@@ -735,28 +770,32 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) => Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+          padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
           child: Row(children: [
-            CircleAvatar(backgroundColor: C.elevated, child: Icon(mode == 'ceo' ? Icons.workspace_premium : Icons.smart_toy_outlined, color: C.accent)),
+            mode == 'ceo' ? const CircleAvatar(backgroundColor: C.elevated, child: Icon(Icons.workspace_premium, color: C.accent)) : const ArveLogo(size: 36),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(mode == 'ceo' ? 'Chat dengan CEO Agent' : 'Chat dengan Agent', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                Text(conv == null ? 'Percakapan baru' : 'Percakapan #$conv', style: const TextStyle(color: C.muted, fontSize: 12)),
+                Text(mode == 'ceo' ? 'CEO Agent' : 'ARVE Agent', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                Text(stopped ? 'Dihentikan (darurat)' : (usageLine ?? 'Siap menerima perintah'),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: stopped ? C.bad : C.muted, fontSize: 12)),
               ]),
             ),
-            if (conv == null)
-              SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: const [ButtonSegment(value: 'agent', label: Text('Agent')), ButtonSegment(value: 'ceo', label: Text('CEO'))],
-                selected: {mode},
-                onSelectionChanged: (s) => setState(() => mode = s.first),
-              ),
-            IconButton(
-                tooltip: 'Mode bebas',
-                onPressed: freeMenu,
-                icon: Icon(free?['on'] == true ? Icons.bolt : Icons.bolt_outlined, color: free?['on'] == true ? C.warn : C.muted)),
-            IconButton(tooltip: 'Riwayat', onPressed: history, icon: const Icon(Icons.history)),
+            PopupMenuButton<String>(
+              tooltip: 'Menu chat',
+              color: C.elevated,
+              icon: Icon(free?['on'] == true ? Icons.bolt : Icons.more_vert, color: free?['on'] == true ? C.warn : C.muted),
+              onSelected: menu,
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'new', child: Text('Percakapan baru')),
+                const PopupMenuItem(value: 'history', child: Text('Riwayat percakapan')),
+                if (mode != 'ceo') const PopupMenuItem(value: 'ceo', child: Text('Percakapan baru mode CEO')),
+                const PopupMenuItem(value: 'free', child: Text('Mode bebas')),
+                PopupMenuItem(value: 'stop', child: Text(stopped ? 'Lanjutkan agent' : 'Hentikan semua (darurat)')),
+              ],
+            ),
+            if (widget.onSettings != null)
+              IconButton(tooltip: 'Setelan', onPressed: widget.onSettings, icon: const Icon(Icons.tune, color: C.muted)),
           ]),
         ),
         if (free?['on'] == true)

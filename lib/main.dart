@@ -4,9 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'push.dart';
-import 'screens/agents.dart';
 import 'screens/chat.dart';
-import 'screens/home.dart';
 import 'screens/login.dart';
 import 'screens/more.dart';
 import 'screens/tasks.dart';
@@ -39,7 +37,7 @@ class ArveAppState extends State<ArveApp> {
       );
 }
 
-/// Navigasi bawah 5 tab (spesifikasi 13.2).
+/// Dua tab: Chat untuk meminta apa saja, Tugas untuk yang perlu waktu atau menunggu kamu. Sisanya di Setelan.
 class Shell extends StatefulWidget {
   final VoidCallback onLogout;
   const Shell({super.key, required this.onLogout});
@@ -50,9 +48,10 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int tab = 0;
 
-  /// Tugas yang menunggu jawaban atau izin, untuk penanda di tab Tasks (server 2.17.0+).
+  /// Yang menunggu jawaban atau izin, untuk penanda di tab Tugas. Diambil dari data server, tanpa AI.
   int waiting = 0;
   Timer? timer;
+  final tasks = GlobalKey<TasksScreenState>();
 
   @override
   void initState() {
@@ -69,42 +68,43 @@ class _ShellState extends State<Shell> {
   }
 
   Future<void> checkWaiting() async {
+    var n = 0;
     try {
-      final r = await Api.instance.get('/background') as Map;
-      final n = (r['waiting'] ?? 0) as int;
-      if (mounted && n != waiting) setState(() => waiting = n);
+      n = ((await Api.instance.get('/background') as Map)['waiting'] ?? 0) as int;
     } catch (_) {} // offline atau server lama: biarkan
+    try {
+      n += ((await Api.instance.get('/dashboard/summary') as Map)['approvals_pending'] ?? 0) as int;
+    } catch (_) {}
+    if (mounted && n != waiting) setState(() => waiting = n);
   }
 
   void go(int i) {
     setState(() => tab = i);
+    if (i == 1) tasks.currentState?.reload();
     checkWaiting();
+  }
+
+  Future<void> openSettings() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsHome(onLogout: widget.onLogout)));
+    if (mounted) go(tab);
   }
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      HomeScreen(onGo: go),
-      const ChatScreen(),
-      const TasksScreen(),
-      const AgentsScreen(),
-      MoreScreen(onLogout: widget.onLogout),
-    ];
+    Widget badge(IconData icon) => Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: Icon(icon));
     return Scaffold(
-      body: SafeArea(child: IndexedStack(index: tab, children: pages)),
+      body: SafeArea(
+        child: IndexedStack(index: tab, children: [
+          ChatScreen(onSettings: openSettings),
+          TasksScreen(key: tasks, onSettings: openSettings),
+        ]),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: go,
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
           const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Chat'),
-          NavigationDestination(
-            icon: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.task_alt_outlined)),
-            selectedIcon: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.task_alt)),
-            label: 'Tasks',
-          ),
-          const NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'Agents'),
-          const NavigationDestination(icon: Icon(Icons.more_horiz), selectedIcon: Icon(Icons.more_horiz), label: 'More'),
+          NavigationDestination(icon: badge(Icons.task_alt_outlined), selectedIcon: badge(Icons.task_alt), label: 'Tugas'),
         ],
       ),
       backgroundColor: C.bg,

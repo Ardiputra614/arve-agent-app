@@ -5,31 +5,33 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../files.dart';
 import '../ui.dart';
+import 'agents.dart';
 import 'connections.dart';
+import 'home.dart';
 import 'push_section.dart';
 import 'rules.dart';
 import 'skills.dart';
 
-class MoreScreen extends StatelessWidget {
-  final VoidCallback onLogout;
-  const MoreScreen({super.key, required this.onLogout});
+/// Hentikan semua kerja agent (darurat) atau lanjutkan lagi. Kembali true bila status berubah.
+Future<bool> toggleEmergency(BuildContext context, bool active) async {
+  if (!active) {
+    final ok = await confirmDialog(context, 'Hentikan semua?', 'Hentikan semua kerja agent sekarang? Tugas terjadwal, chat, dan persetujuan ikut berhenti sampai dilanjutkan.',
+        ok: 'Hentikan', danger: true);
+    if (!ok) return false;
+  }
+  try {
+    await Api.instance.post('/emergency', {'active': !active, 'reason': active ? '' : 'dari aplikasi'});
+    if (context.mounted) toast(context, active ? 'Agent dilanjutkan.' : 'Semua kerja agent dihentikan.');
+    return true;
+  } catch (e) {
+    if (context.mounted) toast(context, e.toString());
+    return false;
+  }
+}
 
-  @override
-  Widget build(BuildContext context) {
-    final items = [
-      (Icons.verified_user_outlined, 'Approvals', 'Aksi yang menunggu izinmu', const ApprovalsScreen() as Widget),
-      (Icons.lock_outline, 'Aturan izin', 'Jangan pernah, tanya dulu, tidak usah tanya', const RulesScreen()),
-      (Icons.folder_outlined, 'Dokumen', 'File yang kamu simpan dari chat', const DocumentsScreen()),
-      (Icons.schedule, 'Automations', 'Tugas terjadwal', const AutomationsScreen()),
-      (Icons.extension_outlined, 'Skill', 'Cari, pasang, dan perbarui skill agent', const SkillsScreen()),
-      (Icons.data_usage, 'Usage', 'Pemakaian token dan batas', const UsageScreen()),
-      (Icons.hub_outlined, 'Koneksi', 'GitHub, server MCP, laporan bisnis', const ConnectionsScreen()),
-      (Icons.receipt_long_outlined, 'Audit logs', 'Jejak aksi penting', const AuditScreen()),
-      (Icons.settings_outlined, 'Settings', 'Server, batas, perangkat', SettingsScreen(onLogout: onLogout)),
-    ];
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('Lainnya', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 14),
+typedef _Item = (IconData, String, String, WidgetBuilder);
+
+Widget _menu(BuildContext context, List<_Item> items) => Column(children: [
       for (final i in items)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -40,13 +42,85 @@ class MoreScreen extends StatelessWidget {
               title: Text(i.$2, style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(i.$3, style: const TextStyle(color: C.muted)),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => i.$4)),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: i.$4)),
             ),
           ),
         ),
     ]);
+
+class _SubMenu extends StatelessWidget {
+  final String title;
+  final List<_Item> items;
+  const _SubMenu(this.title, this.items);
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: ListView(padding: const EdgeInsets.all(16), children: [_menu(context, items)]),
+      );
+}
+
+/// Semua yang jarang dipakai, di satu tempat (dibuka dari ikon Setelan di Chat dan Tugas).
+class SettingsHome extends StatefulWidget {
+  final VoidCallback onLogout;
+  const SettingsHome({super.key, required this.onLogout});
+  @override
+  State<SettingsHome> createState() => _SettingsHomeState();
+}
+
+class _SettingsHomeState extends State<SettingsHome> {
+  bool stopped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    check();
+  }
+
+  Future<void> check() async {
+    try {
+      final s = await Api.instance.get('/dashboard/summary') as Map;
+      if (mounted) setState(() => stopped = s['emergency'] != null);
+    } catch (_) {} // offline: tombol tetap menghentikan
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final List<_Item> items = [
+      (Icons.hub_outlined, 'Koneksi', 'GitHub, server MCP, laporan bisnis', (_) => const ConnectionsScreen()),
+      (Icons.data_usage, 'Ringkasan dan pemakaian', 'Kondisi agent dan token', (_) => _SubMenu('Ringkasan dan pemakaian', [
+            (Icons.dashboard_outlined, 'Ringkasan', 'Kondisi, grafik 14 hari, aktivitas', (_) => const SummaryScreen()),
+            (Icons.data_usage, 'Pemakaian', 'Token per model dan batas', (_) => const UsageScreen()),
+          ])),
+      (Icons.verified_user_outlined, 'Izin', 'Aturan izin dan persetujuan', (_) => const _SubMenu('Izin', [
+            (Icons.lock_outline, 'Aturan izin', 'Jangan pernah, tanya dulu, tidak usah tanya', _rules),
+            (Icons.verified_user_outlined, 'Persetujuan', 'Yang menunggu dan riwayatnya', _approvals),
+          ])),
+      (Icons.extension_outlined, 'Skill', 'Cari, pasang, dan perbarui skill agent', (_) => const SkillsScreen()),
+      (Icons.folder_outlined, 'File', 'Dokumen yang kamu simpan dari chat', (_) => const DocumentsScreen()),
+      (Icons.settings_outlined, 'Server dan akun', 'Model, batas token, perangkat, keluar', (_) => SettingsScreen(onLogout: widget.onLogout)),
+      (Icons.receipt_long_outlined, 'Audit', 'Jejak aksi penting', (_) => const AuditScreen()),
+      (Icons.groups_outlined, 'Mode perusahaan', 'Divisi dan alatnya', (_) => Scaffold(appBar: AppBar(), body: const SafeArea(child: AgentsScreen()))),
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('Setelan')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        _menu(context, items),
+        const SizedBox(height: 6),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: stopped ? C.ok : C.bad, side: BorderSide(color: stopped ? C.ok : C.bad), minimumSize: const Size.fromHeight(48)),
+          onPressed: () async {
+            if (await toggleEmergency(context, stopped)) await check();
+          },
+          icon: Icon(stopped ? Icons.play_arrow : Icons.stop_circle_outlined),
+          label: Text(stopped ? 'Lanjutkan agent' : 'Hentikan semua (darurat)'),
+        ),
+      ]),
+    );
   }
 }
+
+Widget _rules(BuildContext _) => const RulesScreen();
+Widget _approvals(BuildContext _) => const ApprovalsScreen();
 
 class ApprovalsScreen extends StatefulWidget {
   const ApprovalsScreen({super.key});
@@ -487,12 +561,13 @@ class SettingsScreen extends StatelessWidget {
                 ]),
               ),
               const SectionTitle('Tentang'),
-              Card(child: ListTile(title: const Text('ARVE Agent'), subtitle: Text('server v${y['version']} · aplikasi 1.0.11', style: const TextStyle(color: C.muted)))),
+              Card(child: ListTile(title: const Text('ARVE Agent'), subtitle: Text('server v${y['version']} · aplikasi 1.0.12', style: const TextStyle(color: C.muted)))),
               const SizedBox(height: 20),
               FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: C.bad, minimumSize: const Size.fromHeight(50)),
                 onPressed: () async {
                   await Api.instance.logout();
+                  if (context.mounted) Navigator.popUntil(context, (r) => r.isFirst);
                   onLogout();
                 },
                 icon: const Icon(Icons.logout),

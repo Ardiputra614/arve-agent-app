@@ -1,10 +1,13 @@
 import 'package:arve_agent_app/api.dart';
 import 'package:arve_agent_app/files.dart';
+import 'package:arve_agent_app/main.dart';
 import 'package:arve_agent_app/markdown.dart';
 import 'package:arve_agent_app/screens/connections.dart';
+import 'package:arve_agent_app/screens/more.dart';
 import 'package:arve_agent_app/screens/skill_search.dart';
-import 'package:arve_agent_app/screens/task_card.dart';
 import 'package:arve_agent_app/screens/skills.dart';
+import 'package:arve_agent_app/screens/task_card.dart';
+import 'package:arve_agent_app/screens/tasks.dart';
 import 'package:arve_agent_app/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -202,5 +205,27 @@ void main() {
     expect(find.text('Berjalan'), findsOneWidget);
     expect(find.text('2 dari 5 langkah'), findsOneWidget);
     expect(find.text('Buka obrolan tugas'), findsOneWidget);
+  });
+
+  test('tugas dikelompokkan: menunggu kamu, dikerjakan, selesai', () {
+    expect([for (final s in ['review', 'approval_required', 'running', 'pending', 'completed', 'failed', 'cancelled']) taskGroup({'status': s})],
+        [0, 0, 1, 1, 2, 2, 2]);
+  });
+
+  testWidgets('hanya dua tab: Chat dan Tugas, Setelan memuat sisanya', (tester) async {
+    Api.instance.base = 'http://127.0.0.1:1';
+    tester.view.physicalSize = const Size(360, 740); // ukuran HP kecil: luapan tata letak membuat tes gagal
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(theme: arveTheme(), home: Shell(onLogout: () {})));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationDestination), findsNWidgets(2));
+    await tester.tap(find.byTooltip('Setelan').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsHome), findsOneWidget);
+    for (final n in ['Koneksi', 'Izin', 'Skill', 'File', 'Server dan akun']) {
+      expect(find.text(n), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox());
   });
 }
