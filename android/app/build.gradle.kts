@@ -65,3 +65,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Notifikasi HP. Tanpa plugin google-services: setelan Firebase datang dari server saat aplikasi berjalan.
+    implementation("com.google.firebase:firebase-messaging:26.0.3")
+}
