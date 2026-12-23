@@ -19,6 +19,7 @@ Sumber logo ada di `assets/brand/arve-agent.svg`. Ikon peluncur Android (biasa d
 - Aturan izin (server 2.7.0 atau lebih baru): atur per jenis tindakan **Jangan pernah**, **Tanya dulu**, atau **Tidak usah tanya** (mis. `github:create_branch`, `github:*`, `shell:npm test`), ubah atau hapus aturan, dan lihat daftar batas keras (hapus data, uang, keamanan akun) yang selalu minta izin.
 - Mode bebas (tombol ⚡ di Chat, server 2.7.0+): agent bertindak tanpa bertanya selama 10 menit, 1 jam, atau sampai dimatikan. Banner di Chat menandai saat aktif. Batas keras tetap ditanya.
 - Skill (1.0.8, server 2.14.0+): di **Lainnya → Skill** tampil skill yang terpasang di server, dengan tombol **Perbarui** untuk yang punya sumber GitHub (mis. `poster-sosmed`). Aplikasi minta konfirmasi dulu karena suntinganmu di skill itu tertimpa.
+- Pencari skill (1.0.9, server 2.15.0+): kolom cari di **Lainnya → Skill**. Yang mencari server, bukan AI, jadi tanpa token. Ketuk **Lihat & pasang** untuk membaca sumber, daftar file, peringatan, dan isi SKILL.md, lalu **Pasang skill ini**. Server menolak bila isinya berubah setelah kamu lihat, dan tidak menimpa skill yang sudah ada. Isi `owner/repo` untuk melihat semua skill di satu repo GitHub publik.
 - Lainnya: Approvals, Aturan izin, Automations, Usage, Koneksi (GitHub dan server MCP lain, mulai kosong dan ditambah sendiri), Audit logs, Settings (batas token, model hemat/kuat, perangkat login, info server, keluar).
 
 ## Mengunduh APK
