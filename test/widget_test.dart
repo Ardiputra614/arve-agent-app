@@ -8,6 +8,7 @@ import 'package:arve_agent_app/screens/skill_search.dart';
 import 'package:arve_agent_app/screens/skills.dart';
 import 'package:arve_agent_app/screens/task_card.dart';
 import 'package:arve_agent_app/screens/tasks.dart';
+import 'package:arve_agent_app/screens/topics.dart';
 import 'package:arve_agent_app/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -227,5 +228,33 @@ void main() {
       expect(find.text(n), findsOneWidget);
     }
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('deretan topik: Umum terpilih bila percakapan bukan topik, catatan tampil di topiknya', (tester) async {
+    final opened = <int>[];
+    var general = 0, added = 0;
+    Widget bar(int? current) => MaterialApp(
+        theme: arveTheme(),
+        home: Scaffold(
+            body: TopicBar(
+                topics: const [{'conversation_id': 4, 'name': 'Toko', 'note': 'jual kopi'}],
+                current: current,
+                onGeneral: () => general++,
+                onOpen: opened.add,
+                onAdd: () => added++,
+                onEdit: (_) {},
+                onDrop: (_) {})));
+    await tester.pumpWidget(bar(9));
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Umum')).selected, isTrue);
+    expect(find.textContaining('jual kopi'), findsNothing);
+    await tester.tap(find.text('Toko'));
+    await tester.tap(find.text('Topik'));
+    expect(opened, [4]);
+    expect(added, 1);
+    await tester.pumpWidget(bar(4));
+    await tester.pump();
+    expect(find.text('Catatan: jual kopi'), findsOneWidget);
+    await tester.tap(find.text('Umum'));
+    expect(general, 1);
   });
 }

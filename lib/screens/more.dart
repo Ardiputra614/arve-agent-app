@@ -561,7 +561,7 @@ class SettingsScreen extends StatelessWidget {
                 ]),
               ),
               const SectionTitle('Tentang'),
-              Card(child: ListTile(title: const Text('ARVE Agent'), subtitle: Text('server v${y['version']} · aplikasi 1.0.12', style: const TextStyle(color: C.muted)))),
+              Card(child: ListTile(title: const Text('ARVE Agent'), subtitle: Text('server v${y['version']} · aplikasi 1.0.13', style: const TextStyle(color: C.muted)))),
               const SizedBox(height: 20),
               FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: C.bad, minimumSize: const Size.fromHeight(50)),

@@ -9,6 +9,7 @@ Sumber logo ada di `assets/brand/arve-agent.svg`. Ikon peluncur Android (biasa d
 - Login ke server sendiri (alamat bebas, tidak ada domain bawaan). Token disimpan di penyimpanan aman perangkat.
 - Dua tab (1.0.12): **Chat** untuk meminta apa saja dan **Tugas** untuk pekerjaan yang perlu waktu atau menunggu kamu. Selebihnya ada di **Setelan** (ikon di kanan atas).
 - Tab Tugas: bagian **Menunggu kamu** (termasuk persetujuan), **Dikerjakan**, **Terjadwal** (jadwal aktif beserta frekuensinya), dan **Selesai**, dengan kolom cari. Penanda di tab menunjukkan jumlah yang menunggu.
+- Topik (1.0.13, server dengan `/api/v1/topics`): deretan **Umum**, topikmu, dan **+ Topik** di atas chat. Tiap topik punya riwayat dan catatan pendek sendiri; ikon pensil mengubahnya, ikon label melepasnya (percakapannya tetap ada).
 - Kepala Chat menampilkan token terpakai hari ini (dari catatan server, tanpa panggilan AI). Menu ⋮: percakapan baru, riwayat, mode CEO, mode bebas, dan hentikan semua (darurat).
 - Setelan → Ringkasan dan pemakaian: kondisi agent, grafik token 14 hari, aktivitas terbaru, dan pemakaian per model.
 - Chat dengan agent atau CEO, jawaban mengalir langsung (SSE), kartu izin di dalam chat (**Izinkan**, **Tolak**, dan **Selalu izinkan** yang menyimpan aturan tetap; tindakan batas keras ditandai 🔒 dan tidak punya tombol Selalu), tombol Stop. Jawaban agent tampil rapi dari markdown: **tebal**, *miring*, judul, daftar, `kode`, blok kode, dan tautan yang bisa diketuk.
