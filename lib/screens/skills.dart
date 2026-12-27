@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../ui.dart';
 import 'connections.dart' show OldServerNotice, serverTooOld;
+import 'skill_edit.dart';
 import 'skill_search.dart';
 
 const skillsTooOldText = 'Server ARVE Agent masih versi lama dan belum bisa memperbarui skill dari aplikasi. Jalankan "sudo arve update" di server (2.14.0 atau lebih baru), lalu coba lagi.';
@@ -55,6 +56,11 @@ class _SkillsScreenState extends State<SkillsScreen> {
     key.currentState?.reload();
   }
 
+  Future<void> open(Map skill) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => SkillEditScreen(skill['name'] as String)));
+    if (mounted) key.currentState?.reload();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Skill')),
@@ -95,7 +101,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
                       for (final s in l ?? const [])
                         Padding(
                           padding: const EdgeInsets.only(bottom: 10),
-                          child: SkillCard(s as Map, busy: updating.contains(s['name']), onUpdate: () => update(s)),
+                          child: SkillCard(s as Map, busy: updating.contains(s['name']), onUpdate: () => update(s), onOpen: () => open(s)),
                         ),
                     ]),
                   ),
@@ -108,11 +114,15 @@ class SkillCard extends StatelessWidget {
   final Map skill;
   final bool busy;
   final VoidCallback onUpdate;
-  const SkillCard(this.skill, {super.key, required this.busy, required this.onUpdate});
+  final VoidCallback? onOpen;
+  const SkillCard(this.skill, {super.key, required this.busy, required this.onUpdate, this.onOpen});
 
   @override
   Widget build(BuildContext context) => Card(
-        child: Padding(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(skill['name'].toString(), style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -128,7 +138,10 @@ class SkillCard extends StatelessWidget {
               )
             else
               const Text('Tanpa sumber GitHub. Skill bawaan server ikut diperbarui bersama server.', style: TextStyle(color: C.muted, fontSize: 12)),
+            if (onOpen != null)
+              const Padding(padding: EdgeInsets.only(top: 4), child: Text('Ketuk untuk lihat dan edit isinya', style: TextStyle(color: C.muted, fontSize: 12))),
           ]),
+        ),
         ),
       );
 }

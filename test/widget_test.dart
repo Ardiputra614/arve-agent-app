@@ -2,6 +2,7 @@ import 'package:arve_agent_app/api.dart';
 import 'package:arve_agent_app/files.dart';
 import 'package:arve_agent_app/main.dart';
 import 'package:arve_agent_app/markdown.dart';
+import 'package:arve_agent_app/screens/commands.dart';
 import 'package:arve_agent_app/screens/connections.dart';
 import 'package:arve_agent_app/screens/more.dart';
 import 'package:arve_agent_app/screens/skill_search.dart';
@@ -14,6 +15,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  const commands = [
+    {'command': '/status', 'args': '', 'description': 'versi dan model'},
+    {'command': '/skills', 'args': '[cari|add]', 'description': 'kelola skill'},
+  ];
+
+  test('saran perintah hanya selagi nama perintahnya diketik', () {
+    expect(matchCommands(commands, '/').length, 2);
+    expect(matchCommands(commands, '/sk').single['command'], '/skills');
+    expect(matchCommands(commands, '/skills cari'), isEmpty);
+    expect(matchCommands(commands, 'halo /'), isEmpty);
+    expect(matchCommands(commands, '/etc/hosts'), isEmpty);
+  });
+
+  testWidgets('mengetuk saran mengisi kolom chat', (tester) async {
+    final input = TextEditingController();
+    await tester.pumpWidget(MaterialApp(theme: arveTheme(), home: Scaffold(body: CommandMenu(input: input, commands: commands))));
+    expect(find.text('/status'), findsNothing);
+    input.text = '/s';
+    await tester.pump();
+    await tester.tap(find.text('/skills [cari|add]'));
+    await tester.pump();
+    expect(input.text, '/skills ');
+    expect(find.text('/skills [cari|add]'), findsNothing);
+  });
+
   test('alamat server dirapikan', () {
     expect(Api.normalize('agent.contoh.com/'), 'https://agent.contoh.com');
     expect(Api.normalize('http://127.0.0.1:8090/api/v1'), 'http://127.0.0.1:8090');

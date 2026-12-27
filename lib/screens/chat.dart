@@ -8,6 +8,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 import '../api.dart';
 import '../ui.dart';
+import 'commands.dart';
 import 'more.dart';
 import 'task_card.dart';
 import 'topics.dart';
@@ -45,6 +46,9 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final input = TextEditingController();
+
+  /// Perintah "/" dari server, untuk daftar saran. Kosong di server lama: kolom chat seperti biasa.
+  List<Map> commands = [];
   final scroll = ScrollController();
   final msgs = <_Msg>[];
   int? conv;
@@ -82,6 +86,14 @@ class _ChatScreenState extends State<ChatScreen> {
     loadFree();
     loadUsage();
     loadTopics();
+    loadCommands();
+  }
+
+  Future<void> loadCommands() async {
+    try {
+      final r = await Api.instance.get('/commands') as Map;
+      if (mounted) setState(() => commands = [for (final c in r['items'] as List) c as Map]);
+    } catch (_) {} // server lama atau offline: tanpa saran
   }
 
   /// Topik dari server. Null: server lama atau layar ini dibuka dari detail tugas, deretan topik tidak tampil.
@@ -946,6 +958,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
             ]),
           ),
+        CommandMenu(input: input, commands: commands),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 12, 10),
           child: Row(children: [

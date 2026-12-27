@@ -11,6 +11,8 @@ Sumber logo ada di `assets/brand/arve-agent.svg`. Ikon peluncur Android (biasa d
 - Tab Tugas: bagian **Menunggu kamu** (termasuk persetujuan), **Dikerjakan**, **Terjadwal** (jadwal aktif beserta frekuensinya), dan **Selesai**, dengan kolom cari. Penanda di tab menunjukkan jumlah yang menunggu.
 - Topik (1.0.13, server dengan `/api/v1/topics`): deretan **Umum**, topikmu, dan **+ Topik** di atas chat. Tiap topik punya riwayat dan catatan pendek sendiri; ikon pensil mengubahnya, ikon label melepasnya (percakapannya tetap ada).
 - Bicara (ikon mic): suara jadi teks di kotak pesan. Menekan **Kirim** mematikan mic, dan hasil suara yang datang terlambat tidak mengisi kotak lagi (1.0.14).
+- Perintah "/" (1.0.15, server dengan `/api/v1/commands`): ketik `/` di kotak pesan untuk melihat daftar perintah seperti di Telegram, ketuk untuk mengisi, lalu **Kirim**. `/help` menampilkan semuanya.
+- Edit skill (1.0.15): di **Setelan → Skill**, ketuk skill untuk membaca dan mengubah isi `SKILL.md`-nya, lalu **Simpan**. Skill milik proyek hanya bisa dilihat. **Perbarui** dari GitHub menimpa suntinganmu.
 - Kepala Chat menampilkan token terpakai hari ini (dari catatan server, tanpa panggilan AI). Menu ⋮: percakapan baru, riwayat, mode CEO, mode bebas, dan hentikan semua (darurat).
 - Setelan → Ringkasan dan pemakaian: kondisi agent, grafik token 14 hari, aktivitas terbaru, dan pemakaian per model.
 - Chat dengan agent atau CEO, jawaban mengalir langsung (SSE), kartu izin di dalam chat (**Izinkan**, **Tolak**, dan **Selalu izinkan** yang menyimpan aturan tetap; tindakan batas keras ditandai 🔒 dan tidak punya tombol Selalu), tombol Stop. Jawaban agent tampil rapi dari markdown: **tebal**, *miring*, judul, daftar, `kode`, blok kode, dan tautan yang bisa diketuk.
