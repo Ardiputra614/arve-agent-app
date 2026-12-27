@@ -57,6 +57,9 @@ class _ChatScreenState extends State<ChatScreen> {
   final stt = SpeechToText();
   bool sttReady = false, listening = false;
   String? sttLocale;
+
+  /// Nomor sesi mic. Hasil suara dari sesi lama diabaikan, supaya teks yang sudah dikirim tidak muncul lagi di kotak pesan.
+  int voice = 0;
   bool sending = false;
 
   /// Keterangan selagi pesan dikirim, supaya tombol kirim yang sedang terkunci terlihat sebabnya.
@@ -236,6 +239,7 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() => listening = false);
       return;
     }
+    final session = ++voice;
     if (!sttReady) {
       sttReady = await stt.initialize(
         onStatus: (st) {
@@ -252,6 +256,7 @@ class _ChatScreenState extends State<ChatScreen> {
       final locales = await stt.locales();
       sttLocale = locales.where((l) => l.localeId.toLowerCase().startsWith('id')).map((l) => l.localeId).firstOrNull;
     }
+    if (!mounted || session != voice) return;
     final base = input.text.trim();
     setState(() => listening = true);
     await stt.listen(
@@ -264,6 +269,8 @@ class _ChatScreenState extends State<ChatScreen> {
         cancelOnError: true,
       ),
       onResult: (r) {
+        // Hasil akhir dari Android bisa datang terlambat, setelah pesannya dikirim.
+        if (!mounted || session != voice) return;
         final t = base.isEmpty ? r.recognizedWords : '$base ${r.recognizedWords}';
         input.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
       },
@@ -474,9 +481,17 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       );
 
+  /// Matikan mic dan buang hasil suara yang belum sampai.
+  void endVoice() {
+    voice++;
+    if (sttReady) stt.cancel();
+    listening = false;
+  }
+
   Future<void> send() async {
     final t = input.text.trim();
     if ((t.isEmpty && pending.isEmpty) || sending) return;
+    endVoice();
     final uploading = pending.isNotEmpty;
     setState(() {
       sending = true;
@@ -946,7 +961,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   suffixIcon: IconButton(
                     tooltip: listening ? 'Berhenti mendengarkan' : 'Bicara',
-                    onPressed: mic,
+                    onPressed: sending ? null : mic,
                     icon: Icon(listening ? Icons.stop_circle : Icons.mic_none, color: listening ? C.bad : C.muted),
                   ),
                 ),
