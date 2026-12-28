@@ -7,6 +7,7 @@ import 'package:arve_agent_app/markdown.dart';
 import 'package:arve_agent_app/screens/commands.dart';
 import 'package:arve_agent_app/screens/connections.dart';
 import 'package:arve_agent_app/screens/more.dart';
+import 'package:arve_agent_app/screens/router.dart';
 import 'package:arve_agent_app/screens/skill_search.dart';
 import 'package:arve_agent_app/screens/skills.dart';
 import 'package:arve_agent_app/screens/task_card.dart';
@@ -40,6 +41,23 @@ void main() {
     await tester.pump();
     expect(input.text, '/skills ');
     expect(find.text('/skills [cari|add]'), findsNothing);
+  });
+
+  test('keterangan penyedia di Router', () {
+    expect(providerState({'keys': 2, 'ready': true}), '2 key');
+    expect(providerState({'login': true, 'keys': 0}), 'login aktif');
+    expect(providerState({'keys': 0, 'ready': false, 'login_command': 'arve gemini login'}), 'belum diisi · login di server: arve gemini login');
+  });
+
+  testWidgets('urutan model combo bisa dinaikkan dan dilepas', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: arveTheme(), home: const ComboEditScreen(name: 'kerja', members: ['deepseek', 'groq'])));
+    await tester.tap(find.byTooltip('Naikkan').last);
+    await tester.pump();
+    expect(find.text('1. groq'), findsOneWidget);
+    await tester.tap(find.byTooltip('Lepas').first);
+    await tester.pump();
+    expect(find.text('1. deepseek'), findsOneWidget);
+    expect(find.text('1. groq'), findsNothing);
   });
 
   test('alamat server dirapikan', () {
