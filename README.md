@@ -7,6 +7,7 @@ Sumber logo ada di `assets/brand/arve-agent.svg`. Ikon peluncur Android (biasa d
 
 ## Fitur
 - Login ke server sendiri (alamat bebas, tidak ada domain bawaan). Token disimpan di penyimpanan aman perangkat.
+- Router model (1.0.17, server dengan `/api/v1/router`): **Setelan → Router model**. Lihat penyedia yang siap, isi API key (hanya dikirim ke server, tidak pernah ditampilkan lagi), buat beberapa combo, atur urutan model, tes, dan pilih yang dipakai. Server lama menampilkan petunjuk untuk `sudo arve update`.
 - Dua tab (1.0.12): **Chat** untuk meminta apa saja dan **Tugas** untuk pekerjaan yang perlu waktu atau menunggu kamu. Selebihnya ada di **Setelan** (ikon di kanan atas).
 - Tab Tugas: bagian **Menunggu kamu** (termasuk persetujuan), **Dikerjakan**, **Terjadwal** (jadwal aktif beserta frekuensinya), dan **Selesai**, dengan kolom cari. Penanda di tab menunjukkan jumlah yang menunggu.
 - Topik (1.0.13, server dengan `/api/v1/topics`): deretan **Umum**, topikmu, dan **+ Topik** di atas chat. Tiap topik punya riwayat dan catatan pendek sendiri; ikon pensil mengubahnya, ikon label melepasnya (percakapannya tetap ada).

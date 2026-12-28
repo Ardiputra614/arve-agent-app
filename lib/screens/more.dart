@@ -9,6 +9,7 @@ import 'agents.dart';
 import 'connections.dart';
 import 'home.dart';
 import 'push_section.dart';
+import 'router.dart';
 import 'rules.dart';
 import 'skills.dart';
 
@@ -87,6 +88,7 @@ class _SettingsHomeState extends State<SettingsHome> {
   Widget build(BuildContext context) {
     final List<_Item> items = [
       (Icons.hub_outlined, 'Koneksi', 'GitHub, server MCP, laporan bisnis', (_) => const ConnectionsScreen()),
+      (Icons.alt_route, 'Router model', 'Penyedia, combo, urutan, dan tes model', (_) => const RouterScreen()),
       (Icons.data_usage, 'Ringkasan dan pemakaian', 'Kondisi agent dan token', (_) => _SubMenu('Ringkasan dan pemakaian', [
             (Icons.dashboard_outlined, 'Ringkasan', 'Kondisi, grafik 14 hari, aktivitas', (_) => const SummaryScreen()),
             (Icons.data_usage, 'Pemakaian', 'Token per model dan batas', (_) => const UsageScreen()),
@@ -561,7 +563,7 @@ class SettingsScreen extends StatelessWidget {
                 ]),
               ),
               const SectionTitle('Tentang'),
-              Card(child: ListTile(title: const Text('ARVE Agent'), subtitle: Text('server v${y['version']} · aplikasi 1.0.13', style: const TextStyle(color: C.muted)))),
+              Card(child: ListTile(title: const Text('ARVE Agent'), subtitle: Text('server v${y['version']} · aplikasi 1.0.17', style: const TextStyle(color: C.muted)))),
               const SizedBox(height: 20),
               FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: C.bad, minimumSize: const Size.fromHeight(50)),
