@@ -230,6 +230,12 @@ class TaskThread extends StatefulWidget {
 }
 
 class _TaskThreadState extends State<TaskThread> {
+  /// Obrolan tugas yang sudah pernah dibuka, supaya langsung tampil saat dibuka lagi.
+  static final _seen = <String, Map>{};
+  String get _key => '${Api.instance.token}/${widget.id}';
+
+  /// Sudah pernah dijawab server sejak layar ini dibuka.
+  bool fresh = false;
   final input = TextEditingController();
   final scroll = ScrollController();
   Map? task;
@@ -241,6 +247,8 @@ class _TaskThreadState extends State<TaskThread> {
   @override
   void initState() {
     super.initState();
+    task = _seen[_key];
+    if (task != null) jumpToEnd();
     load();
     timer = Timer.periodic(const Duration(seconds: 3), (_) {
       if (task != null && !cardFinished(task!)) load();
@@ -255,6 +263,10 @@ class _TaskThreadState extends State<TaskThread> {
     super.dispose();
   }
 
+  void jumpToEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
+      });
+
   Future<void> load() async {
     if (loading) return;
     loading = true;
@@ -262,19 +274,20 @@ class _TaskThreadState extends State<TaskThread> {
       final t = await Api.instance.get('/background/${widget.id}') as Map;
       if (!mounted) return;
       final now = '${(t['messages'] as List? ?? []).length}-${t['state']}';
+      fresh = true;
+      _seen[_key] = t;
       setState(() {
         task = t;
         error = null;
       });
       if (now != seen) {
         seen = now;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
-        });
+        jumpToEnd();
       }
     } on ApiError catch (e) {
       if (!mounted) return;
-      if (e.code == 404 && task == null) {
+      if (e.code == 404 && !fresh) {
+        _seen.remove(_key);
         // server lama, atau bukan tugas latar belakang: tampilkan detail tugas biasa
         Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => TaskDetail(widget.id)));
       } else if (task == null) {
