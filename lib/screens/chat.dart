@@ -60,7 +60,12 @@ class _ChatScreenState extends State<ChatScreen> {
   final working = <int, String>{};
   final stt = SpeechToText();
   bool sttReady = false, listening = false;
-  String? sttLocale;
+
+  /// Mic sudah diketuk tetapi mesin suaranya belum siap mendengar.
+  bool preparing = false;
+
+  /// Satu kali siapkan mesin suara untuk semua layar chat (pluginnya juga hanya satu).
+  static Future<bool>? _sttInit;
 
   /// Nomor sesi mic. Hasil suara dari sesi lama diabaikan, supaya teks yang sudah dikirim tidak muncul lagi di kotak pesan.
   int voice = 0;
@@ -70,6 +75,18 @@ class _ChatScreenState extends State<ChatScreen> {
   String? sendNote;
   Timer? slowTimer;
   final pending = <_Pending>[];
+
+  /// Naik tiap kali percakapan yang tampil diganti, supaya jawaban server yang terlambat tidak menimpa layar.
+  int view = 0;
+
+  /// Percakapan yang sedang diambil dari server (null: tidak ada).
+  int? opening;
+
+  /// Isi percakapan yang sudah pernah dibuka, supaya pindah topik langsung tampil selagi server ditanya.
+  final _seen = <int, ({List<_Msg> msgs, List<Map>? cards, String mode, int lastId})>{};
+
+  /// Riwayat percakapan terakhir, supaya daftarnya langsung tampil saat dibuka lagi.
+  List? _convs;
 
   /// Tugas latar belakang percakapan ini. Chat tetap bisa dipakai selama tugas berjalan; hasilnya masuk sebagai pesan baru.
   List<Map> bg = [];
@@ -87,6 +104,7 @@ class _ChatScreenState extends State<ChatScreen> {
     loadUsage();
     loadTopics();
     loadCommands();
+    warmVoice();
   }
 
   Future<void> loadCommands() async {
@@ -110,7 +128,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool isTopic(int? id) => topics?.any((t) => t['conversation_id'] == id) ?? false;
 
   Future<void> openGeneral() async {
-    if (sending || !isTopic(conv)) return;
+    if (sending || !isTopic(opening ?? conv)) return;
     int? id;
     try {
       id = int.tryParse(await Api.instance.pref('last_general') ?? '');
@@ -121,7 +139,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> openTopic(int id) async {
-    if (sending || id == conv) return;
+    if (sending || id == (opening ?? conv)) return;
     await openConv({'id': id});
   }
 
@@ -244,49 +262,83 @@ class _ChatScreenState extends State<ChatScreen> {
     if (conv != null && !isTopic(conv)) Api.instance.setPref('last_general', conv.toString()).catchError((_) {});
   }
 
-  /// Mic ke teks: suara diubah menjadi teks di kotak pesan (bahasa Indonesia bila tersedia di HP).
+  Future<bool> initVoice() async {
+    try {
+      final ok = await (_sttInit ??= stt.initialize());
+      if (!ok) _sttInit = null;
+      return ok;
+    } catch (_) {
+      _sttInit = null;
+      return false;
+    }
+  }
+
+  /// Siapkan mesin suara lebih dulu bila izin mic sudah ada, supaya ketukan pertama tidak menunggu.
+  /// Tanpa izin tidak dilakukan apa-apa: dialog izin baru muncul saat mic diketuk.
+  Future<void> warmVoice() async {
+    try {
+      if (await stt.hasPermission) await initVoice();
+    } catch (_) {} // HP tanpa pengenal suara: pesannya muncul saat mic diketuk
+  }
+
+  /// Mic ke teks: suara diubah menjadi teks di kotak pesan, dalam bahasa Indonesia.
   Future<void> mic() async {
     if (listening) {
-      await stt.stop();
-      setState(() => listening = false);
+      if (preparing) voice++; // dibatalkan sebelum mic sempat menyala
+      setState(() => listening = preparing = false);
+      if (sttReady) await stt.stop();
       return;
     }
     final session = ++voice;
-    if (!sttReady) {
-      sttReady = await stt.initialize(
-        onStatus: (st) {
-          if ((st == 'done' || st == 'notListening') && mounted) setState(() => listening = false);
-        },
-        onError: (e) {
-          if (mounted) setState(() => listening = false);
+    setState(() => listening = preparing = true); // tombol berubah seketika
+    final ok = await initVoice();
+    if (!mounted || session != voice) return;
+    if (!ok) {
+      setState(() => listening = preparing = false);
+      toast(context, 'Mic tidak bisa dipakai. Izinkan mikrofon untuk ARVE Agent dan pastikan Google Speech tersedia di HP.');
+      return;
+    }
+    sttReady = true;
+    // dipasang tiap kali: layar chat lain (dari detail tugas) memakai mesin suara yang sama
+    stt.statusListener = (st) {
+      if (!mounted || session != voice) return;
+      if (st == 'listening') setState(() => preparing = false);
+      if (st == 'done' || st == 'notListening') setState(() => listening = preparing = false);
+    };
+    stt.errorListener = (e) {
+      if (mounted && session == voice) setState(() => listening = preparing = false);
+    };
+    final base = input.text.trim();
+    try {
+      await stt.listen(
+        listenOptions: SpeechListenOptions(
+          // Bahasa disebut langsung: menanyakan daftar bahasa ke HP lambat, dan di sebagian HP tidak pernah dijawab.
+          localeId: 'id_ID',
+          listenFor: const Duration(minutes: 2),
+          pauseFor: const Duration(seconds: 5), // jeda sebelum mulai bicara
+          partialResults: true,
+          listenMode: ListenMode.dictation,
+          cancelOnError: true,
+        ),
+        onResult: (r) {
+          // Hasil akhir dari Android bisa datang terlambat, setelah pesannya dikirim.
+          if (!mounted || session != voice) return;
+          final t = base.isEmpty ? r.recognizedWords : '$base ${r.recognizedWords}';
+          input.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+          // sudah mulai bicara: diam 2 detik cukup untuk selesai
+          if (!r.finalResult && r.recognizedWords.isNotEmpty && stt.isListening) {
+            stt.changePauseFor(const Duration(seconds: 2));
+          }
         },
       );
-      if (!sttReady) {
-        if (mounted) toast(context, 'Mic tidak bisa dipakai. Izinkan mikrofon untuk ARVE Agent dan pastikan Google Speech tersedia di HP.');
-        return;
+      // dibatalkan selagi mic baru menyala: matikan lagi, kecuali sudah ada sesi baru
+      if (session != voice && !listening) await stt.cancel();
+    } catch (e) {
+      if (mounted && session == voice) {
+        setState(() => listening = preparing = false);
+        toast(context, 'Mic tidak bisa dipakai: $e');
       }
-      final locales = await stt.locales();
-      sttLocale = locales.where((l) => l.localeId.toLowerCase().startsWith('id')).map((l) => l.localeId).firstOrNull;
     }
-    if (!mounted || session != voice) return;
-    final base = input.text.trim();
-    setState(() => listening = true);
-    await stt.listen(
-      listenOptions: SpeechListenOptions(
-        localeId: sttLocale,
-        listenFor: const Duration(minutes: 2),
-        pauseFor: const Duration(seconds: 5),
-        partialResults: true,
-        listenMode: ListenMode.dictation,
-        cancelOnError: true,
-      ),
-      onResult: (r) {
-        // Hasil akhir dari Android bisa datang terlambat, setelah pesannya dikirim.
-        if (!mounted || session != voice) return;
-        final t = base.isEmpty ? r.recognizedWords : '$base ${r.recognizedWords}';
-        input.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
-      },
-    );
   }
 
   @override
@@ -301,24 +353,58 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+        // daftar chat dibalik: pesan terbaru ada di posisi 0
+        if (scroll.hasClients) scroll.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
       });
 
+  /// Simpan isi yang sedang tampil sebelum pindah percakapan.
+  void keep() {
+    final id = conv;
+    if (id != null && msgs.isNotEmpty) _seen[id] = (msgs: List.of(msgs), cards: cards, mode: mode, lastId: lastId);
+  }
+
   Future<void> openConv(Map c, {bool quiet = false}) async {
+    final id = c['id'] as int;
+    final v = ++view;
+    keep();
+    final old = _seen[id];
+    setState(() {
+      opening = id;
+      if (old != null) {
+        // tampilkan dulu yang sudah ada di HP; diperbarui begitu server menjawab
+        stopListening();
+        bgTimer?.cancel();
+        bgTimer = null;
+        bg = [];
+        conv = id;
+        cards = old.cards;
+        mode = old.mode;
+        lastId = old.lastId;
+        msgs
+          ..clear()
+          ..addAll(old.msgs);
+      }
+    });
+    if (old != null) jumpToEnd();
     try {
-      final d = await Api.instance.get('/conversations/${c['id']}') as Map;
-      final m = await Api.instance.get('/conversations/${c['id']}/messages') as Map;
-      if (!mounted) return;
+      final res = await Future.wait([
+        Api.instance.get('/conversations/$id'),
+        Api.instance.get('/conversations/$id/messages'),
+      ]);
+      if (!mounted || v != view) return;
+      final d = res[0] as Map;
+      final m = res[1] as Map;
       stopListening();
       final active = [
         for (final t in (d['active_task_ids'] as List? ?? [if (d['active_task_id'] != null) d['active_task_id']])) t as int
       ];
       final items = m['items'] as List;
       setState(() {
+        opening = null;
         bg = [for (final b in (d['background'] as List? ?? [])) b as Map];
         cards = d['tasks'] is List ? [for (final c in d['tasks'] as List) c as Map] : null;
         lastId = items.isEmpty ? 0 : items.last['id'] as int;
-        conv = c['id'] as int;
+        conv = id;
         mode = (d['mode'] ?? 'agent').toString();
         if (d['free_mode'] is Map) free = d['free_mode'] as Map;
         for (final t in active) {
@@ -333,18 +419,28 @@ class _ChatScreenState extends State<ChatScreen> {
         listen(t);
       }
       watchBg();
-      toEnd();
+      jumpToEnd();
     } on ApiError catch (e) {
+      if (!mounted || v != view) return;
+      setState(() => opening = null);
       if (e.code == 404) {
+        if (conv == id) newConv();
+        _seen.remove(id);
         Api.instance.setPref('last_conv', null).catchError((_) {});
-        if (!quiet && mounted) toast(context, 'Percakapan sudah dihapus.');
-      } else if (!quiet && mounted) {
+        if (!quiet) toast(context, 'Percakapan sudah dihapus.');
+      } else if (!quiet) {
         toast(context, e.toString());
       }
     } catch (e) {
-      if (!quiet && mounted) toast(context, e.toString());
+      if (!mounted || v != view) return;
+      setState(() => opening = null);
+      if (!quiet) toast(context, e.toString());
     }
   }
+
+  void jumpToEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scroll.hasClients) scroll.jumpTo(0);
+      });
 
   /// Pesan pertanyaan/hasil tugas yang sudah diwakili kartunya tidak ditampilkan dua kali.
   bool _onCard(Map meta) {
@@ -383,7 +479,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void newConv() {
     bgTimer?.cancel();
+    view++;
+    keep();
     setState(() {
+      opening = null;
       stopListening();
       bgTimer = null;
       bg = [];
@@ -401,6 +500,8 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       await Api.instance.delete('/conversations/${c['id']}');
       if (c['id'] == conv) newConv();
+      _seen.remove(c['id']);
+      _convs?.removeWhere((x) => x['id'] == c['id']);
       reload();
       await loadTopics();
     } catch (e) {
@@ -416,6 +517,8 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       await Api.instance.delete('/conversations');
       newConv();
+      _seen.clear();
+      _convs = null;
       await loadTopics();
       if (sheet.mounted) Navigator.pop(sheet);
     } catch (e) {
@@ -497,18 +600,26 @@ class _ChatScreenState extends State<ChatScreen> {
   void endVoice() {
     voice++;
     if (sttReady) stt.cancel();
-    listening = false;
+    listening = preparing = false;
   }
 
   Future<void> send() async {
     final t = input.text.trim();
-    if ((t.isEmpty && pending.isEmpty) || sending) return;
+    if ((t.isEmpty && pending.isEmpty) || sending || opening != null) return;
     endVoice();
     final uploading = pending.isNotEmpty;
+    final v = view;
+    // Tanpa lampiran, pesan langsung tampil di chat; server menyusul.
+    final shown = uploading ? null : _Msg('user', t);
     setState(() {
       sending = true;
       sendNote = uploading ? 'Mengunggah lampiran…' : 'Mengirim…';
+      if (shown != null) msgs.add(shown);
     });
+    if (shown != null) {
+      input.clear();
+      toEnd();
+    }
     void slow(String note) {
       slowTimer?.cancel();
       slowTimer = Timer(const Duration(seconds: 6), () {
@@ -532,19 +643,31 @@ class _ChatScreenState extends State<ChatScreen> {
         'mode': mode,
         if (up.isNotEmpty) 'files': [for (final f in up) f['id']],
       }) as Map;
-      input.clear();
+      if (!mounted) return;
+      if (uploading) {
+        input.clear();
+        setState(pending.clear);
+      }
+      if (v != view) return; // sudah pindah percakapan: jawabannya ada di percakapan asal
       final id = r['task_id'] as int;
       setState(() {
         conv = r['conversation_id'] as int;
         working[id] = 'Sedang bekerja…';
-        msgs.add(_Msg('user', t, files: up));
-        pending.clear();
+        if (shown == null) msgs.add(_Msg('user', t, files: up));
       });
       remember();
       toEnd();
       listen(id);
     } catch (e) {
-      if (mounted) toast(context, e.toString());
+      if (mounted) {
+        if (shown != null) {
+          // gagal terkirim: pesannya kembali ke kotak ketik
+          setState(() => msgs.remove(shown));
+          final back = input.text.isEmpty ? t : '$t\n${input.text}';
+          input.value = TextEditingValue(text: back, selection: TextSelection.collapsed(offset: back.length));
+        }
+        toast(context, e.toString());
+      }
     } finally {
       slowTimer?.cancel();
       if (mounted) {
@@ -791,7 +914,8 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             Expanded(
               child: Loader<List>(
-                load: () async => (await Api.instance.get('/conversations') as Map)['items'] as List,
+                initial: _convs,
+                load: () async => _convs = (await Api.instance.get('/conversations') as Map)['items'] as List,
                 isEmpty: (l) => l.isEmpty,
                 emptyText: 'Belum ada percakapan.',
                 builder: (context, l, reload) => ListView(children: [
@@ -894,7 +1018,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ]),
         ),
         if (topics != null)
-          TopicBar(topics: topics!, current: conv, onGeneral: openGeneral, onOpen: openTopic, onAdd: addTopic, onEdit: editTopic, onDrop: dropTopic),
+          TopicBar(topics: topics!, current: opening ?? conv, onGeneral: openGeneral, onOpen: openTopic, onAdd: addTopic, onEdit: editTopic, onDrop: dropTopic),
         if (free?['on'] == true)
           Container(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -908,10 +1032,19 @@ class _ChatScreenState extends State<ChatScreen> {
             ]),
           ),
         if (cards?.any(cardNeedsYou) ?? false) waitingBanner(cards!.where(cardNeedsYou).toList()),
+        if (opening != null) const LinearProgressIndicator(minHeight: 2),
         Expanded(
           child: msgs.isEmpty
-              ? const StateView(icon: Icons.forum_outlined, title: 'Mulai percakapan', detail: 'Tulis perintah, misalnya: ringkas penjualan minggu ini.')
-              : ListView(controller: scroll, padding: const EdgeInsets.symmetric(horizontal: 16), children: [for (final m in msgs) bubble(m)]),
+              ? (opening != null
+                  ? const SizedBox.shrink()
+                  : const StateView(icon: Icons.forum_outlined, title: 'Mulai percakapan', detail: 'Tulis perintah, misalnya: ringkas penjualan minggu ini.'))
+              // Dibalik: percakapan panjang langsung terbuka di pesan terbaru, tanpa menggulung dari atas.
+              : ListView(
+                  controller: scroll,
+                  reverse: true,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [for (final m in msgs.reversed) KeyedSubtree(key: ObjectKey(m), child: bubble(m))],
+                ),
         ),
         // pekerjaan dari server yang tidak sedang diikuti di layar ini (tugas latar belakang, atau dari dashboard)
         if (barItems.isNotEmpty)
@@ -970,7 +1103,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 maxLines: 5,
                 textInputAction: TextInputAction.newline,
                 decoration: InputDecoration(
-                  hintText: listening ? 'Mendengarkan…' : 'Ketik pesan…',
+                  hintText: preparing ? 'Menyiapkan mic…' : listening ? 'Silakan bicara…' : 'Ketik pesan…',
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   suffixIcon: IconButton(
                     tooltip: listening ? 'Berhenti mendengarkan' : 'Bicara',
@@ -985,7 +1118,7 @@ class _ChatScreenState extends State<ChatScreen> {
               decoration: const BoxDecoration(gradient: C.gradient, shape: BoxShape.circle),
               child: IconButton(
                 tooltip: 'Kirim',
-                onPressed: sending ? null : send,
+                onPressed: sending || opening != null ? null : send,
                 icon: sending
                     ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : const Icon(Icons.send_rounded, color: Colors.white),

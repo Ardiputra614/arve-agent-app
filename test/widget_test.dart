@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:arve_agent_app/api.dart';
 import 'package:arve_agent_app/files.dart';
 import 'package:arve_agent_app/main.dart';
@@ -60,6 +62,21 @@ void main() {
     expect(find.text('Sedang offline'), findsOneWidget);
     await tester.tap(find.text('Coba lagi'));
     expect(tried, 1);
+  });
+
+  testWidgets('data lama langsung tampil selagi dimuat ulang', (tester) async {
+    final server = Completer<List>();
+    await tester.pumpWidget(MaterialApp(
+        theme: arveTheme(),
+        home: Scaffold(
+            body: Loader<List>(
+                initial: const ['lama'],
+                load: () => server.future,
+                builder: (_, l, _) => ListView(children: [Text('${l.first}')])))));
+    expect(find.text('lama'), findsOneWidget);
+    server.complete(['baru']);
+    await tester.pumpAndSettle();
+    expect(find.text('baru'), findsOneWidget);
   });
 
   testWidgets('logo tergambar', (tester) async {

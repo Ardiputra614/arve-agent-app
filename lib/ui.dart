@@ -256,8 +256,12 @@ class Loader<T> extends StatefulWidget {
   final Widget Function(BuildContext, T, Future<void> Function()) builder;
   final bool Function(T)? isEmpty;
   final String emptyText;
+
+  /// Data dari pemuatan sebelumnya: langsung tampil selagi diambil ulang.
+  final T? initial;
   const Loader({
     super.key,
+    this.initial,
     required this.load,
     required this.builder,
     this.isEmpty,
@@ -275,6 +279,7 @@ class LoaderState<T> extends State<Loader<T>> {
   @override
   void initState() {
     super.initState();
+    data = widget.initial;
     reload();
   }
 
